@@ -92,8 +92,7 @@ with st.sidebar:
     st.divider()
 
     if active_user is None:
-        st.info("👋 **Mode Pengunjung (Belum Login)**
-Silakan masuk atau daftar akun untuk menyimpan progres Try Out secara permanen.")
+        st.info("👋 **Mode Pengunjung (Belum Login)**\nSilakan masuk atau daftar akun untuk menyimpan progres Try Out secara permanen.")
         menu_options = [
             "Portal Umum & Katalog Paket",
             "Login & Registrasi Member",
@@ -101,10 +100,7 @@ Silakan masuk atau daftar akun untuk menyimpan progres Try Out secara permanen."
         ]
     else:
         role_now = active_user["role_tier"]
-        st.success(f"👤 **{active_user['nama_lengkap']}**
-
-Role: `{role_now}`
-Instansi: {active_user['instansi_tujuan']}")
+        st.success(f"👤 **{active_user['nama_lengkap']}**\n\nRole: `{role_now}`\nInstansi: {active_user['instansi_tujuan']}")
         if st.button("🚪 Keluar (Logout)", use_container_width=True):
             log_activity(active_user["email"], "LOGOUT", "Pengguna keluar dari sesi")
             st.session_state.pop("authenticated_user", None)
@@ -582,6 +578,103 @@ elif selected_role == "Panel Admin & Operator":
                 else:
                     st.error("Kode Paket dan Nama Paket wajib diisi.")
 
+        st.divider()
+        conn = get_connection()
+        df_pkg_op = pd.read_sql_query(
+            "SELECT id, kode_paket, nama_paket, kategori_ujian, akses_tier, jumlah_soal, durasi_menit, harga_rp, status_paket FROM packages ORDER BY id DESC",
+            conn
+        )
+        conn.close()
+
+        pf1, pf2, pf3, pf4 = st.columns([1.2, 1.1, 1.0, 1.7])
+        flt_p_tier = pf1.selectbox("Filter Role Tier:", ["Semua", "Member Gratis", "Member Premium SKD", "Member Premium SKB", "Member Gold (SKD & SKB)"], key="flt_p_tier")
+        flt_p_kat = pf2.selectbox("Filter Kategori:", ["Semua", "SKD", "SKB_80", "SKB_100", "BUNDLING_GOLD"], key="flt_p_kat")
+        flt_p_stat = pf3.selectbox("Filter Status:", ["Semua", "Aktif", "Nonaktif"], key="flt_p_stat")
+        src_p = pf4.text_input("🔎 Cari Kode / Nama Paket:", placeholder="Ketik kode atau nama paket...", key="src_p")
+
+        if flt_p_tier != "Semua":
+            df_pkg_op = df_pkg_op[df_pkg_op["akses_tier"] == flt_p_tier]
+        if flt_p_kat != "Semua":
+            df_pkg_op = df_pkg_op[df_pkg_op["kategori_ujian"] == flt_p_kat]
+        if flt_p_stat != "Semua":
+            df_pkg_op = df_pkg_op[df_pkg_op["status_paket"] == flt_p_stat]
+        if src_p.strip():
+            p_low = src_p.lower()
+            df_pkg_op = df_pkg_op[
+                df_pkg_op["kode_paket"].str.lower().str.contains(p_low) |
+                df_pkg_op["nama_paket"].str.lower().str.contains(p_low)
+            ]
+
+        ceklis_all_pkg = st.checkbox("☑️ Ceklis ALL Paket Try Out", key="check_all_pkg")
+        df_pkg_op.insert(0, "Pilih", ceklis_all_pkg)
+        ed_pkg = st.data_editor(
+            df_pkg_op,
+            use_container_width=True,
+            hide_index=True,
+            column_config={
+                "Pilih": st.column_config.CheckboxColumn("Pilih", default=False),
+                "id": st.column_config.NumberColumn("ID", disabled=True),
+                "kode_paket": st.column_config.TextColumn("Kode Paket", disabled=True),
+                "kategori_ujian": st.column_config.SelectboxColumn("Kategori", options=["SKD", "SKB_80", "SKB_100", "BUNDLING_GOLD"]),
+                "akses_tier": st.column_config.SelectboxColumn("Role Tier", options=["Member Gratis", "Member Premium SKD", "Member Premium SKB", "Member Gold (SKD & SKB)"]),
+                "jumlah_soal": st.column_config.NumberColumn("Soal", min_value=10, max_value=110),
+                "durasi_menit": st.column_config.NumberColumn("Menit", min_value=10, max_value=130),
+                "harga_rp": st.column_config.NumberColumn("Harga (Rp)", min_value=0),
+                "status_paket": st.column_config.SelectboxColumn("Status", options=["Aktif", "Nonaktif"]),
+            },
+            key="editor_paket_op"
+        )
+        pk_b1, pk_b2, _ = st.columns([1.2, 1.2, 2])
+        if pk_b1.button("✏️ Simpan Edit Paket", use_container_width=True):
+            conn = get_connection()
+            for _, r in ed_pkg.iterrows():
+                conn.execute(
+                    "UPDATE packages SET nama_paket=?, kategori_ujian=?, akses_tier=?, jumlah_soal=?, durasi_menit=?, harga_rp=?, status_paket=? WHERE id=?",
+                    (r["nama_paket"], r["kategori_ujian"], r["akses_tier"], int(r["jumlah_soal"]), int(r["durasi_menit"]), int(r["harga_rp"]), r["status_paket"], int(r["id"]))
+                )
+            conn.commit()
+            conn.close()
+            log_activity(active_user["email"], "EDIT_PAKET", "Memperbarui pengaturan paket Try Out via tabel")
+            st.success("✅ Perubahan pengaturan paket tersimpan permanen!")
+            st.rerun()
+        sel_pkg_ids = ed_pkg[ed_pkg["Pilih"] == True]["id"].tolist()
+        if pk_b2.button(f"🗑️ Hapus Paket Terpilih ({len(sel_pkg_ids)})", type="primary", use_container_width=True, disabled=len(sel_pkg_ids) == 0):
+            conn = get_connection()
+            conn.executemany("DELETE FROM packages WHERE id=?", [(int(i),) for i in sel_pkg_ids])
+            conn.commit()
+            conn.close()
+            log_activity(active_user["email"], "HAPUS_PAKET", f"Menghapus {len(sel_pkg_ids)} paket Try Out")
+            st.warning(f"🗑️ {len(sel_pkg_ids)} paket Try Out berhasil dihapus.")
+            st.rerun()
+
+    # --- TAB 4: BERITA & PENGUMUMAN ---
+    with tab_berita_op:
+        st.subheader("Publikasi Berita & Pengumuman Resmi CPNS 2026")
+        with st.form("form_tambah_berita"):
+            b1, b2, b3 = st.columns([1, 2, 1])
+            b_jenis = b1.selectbox("Jenis Konten:", ["Pengumuman", "Berita"])
+            b_judul = b2.text_input("Judul Berita / Pengumuman*:", placeholder="Contoh: Jadwal Simulasi Akbar SKD Nasional 2026")
+            b_prio = b3.selectbox("Prioritas:", ["Penting", "Normal"])
+            b_ringkas = st.text_input("Ringkasan Singkat*:", placeholder="Tampil di kartu depan Portal Umum...")
+            b_isi = st.text_area("Isi Lengkap Berita / Pengumuman*:", height=90)
+            if st.form_submit_button("📢 Terbitkan ke Portal Umum", type="primary"):
+                if b_judul.strip() and b_isi.strip():
+                    conn = get_connection()
+                    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                    conn.execute("""
+                        INSERT INTO news_announcements (
+                            jenis_konten, judul, ringkasan, isi_lengkap, prioritas, penulis_email, status_tayang, created_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, 'Terbit', ?)
+                    """, (b_jenis, b_judul.strip(), b_ringkas.strip() or b_judul.strip(), b_isi.strip(), b_prio, active_user["email"], now))
+                    conn.commit()
+                    conn.close()
+                    log_activity(active_user["email"], "TERBIT_BERITA", f"Menerbitkan {b_jenis}: {b_judul}")
+                    st.success("✅ Berita/Pengumuman berhasil diterbitkan dan tersimpan di database!")
+                    st.rerun()
+                else:
+                    st.error("Judul dan Isi Lengkap wajib diisi.")
+
+        st.divider()
         conn = get_connection()
         df_news_op = pd.read_sql_query("SELECT id, jenis_konten, judul, prioritas, status_tayang, penulis_email, created_at FROM news_announcements ORDER BY id DESC", conn)
         conn.close()
