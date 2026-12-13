@@ -1,19 +1,24 @@
-import streamlit as st
-import pandas as pd
-import plotly.express as px
+"""
+APLIKASI UTAMA: SAHABAT TRY OUT CPNS 2026 — MULTI-ROLE RBAC UI
+Berbasis Keputusan Menteri PANRB Nomor 674 Tahun 2026
+"""
+import os
 import io
 import json
 import time
+import pandas as pd
+import plotly.express as px
+import streamlit as st
 from datetime import datetime
-from config_regulasi import KEPMENPANRB_2026, DIFFICULTY_LEVELS, ROLE_QUOTA_SPEC, ALL_SUB_MATERI_LIST
-from database import (
-    init_db, get_connection, get_randomized_exam_questions,
-    register_new_user, authenticate_user, log_activity,
-    save_cat_draft_db, load_cat_draft_db
-)
-from cat_engine import hitung_hasil_skd, hitung_hasil_skb, simpan_riwayat_ujian
 
-# Konfigurasi Halaman Utama
+from config_regulasi import KEPMENPANRB_2026, DIFFICULTY_LEVELS, ROLE_QUOTA_SPEC
+from database import (
+    init_db, get_connection, log_activity,
+    authenticate_user, register_new_user, save_cat_draft_db,
+    get_randomized_exam_questions, simpan_riwayat_ujian
+)
+from cat_engine import hitung_hasil_skd, hitung_hasil_skb
+
 st.set_page_config(
     page_title="Sahabat Try Out CPNS 2026 — Sistem CAT BKN",
     page_icon="🏛️",
@@ -21,815 +26,561 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# Inisialisasi Database Persisten (WAL Mode untuk jaringan tidak stabil)
 init_db()
 
 # ==============================================================================
-# CUSTOM CSS SUPER ELEGAN & PROFESIONAL (DEEP NAVY, GOLD, GLASSMORPHISM & CAT BKN)
+# CUSTOM CSS GLASSMORPHISM & ELEGAN PROFESIONAL (DEEP NAVY & GOLD)
 # ==============================================================================
-if "low_bandwidth_mode" not in st.session_state:
-    st.session_state.low_bandwidth_mode = False
-
 st.markdown("""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap');
-
-html, body, [class*="css"] {
-    font-family: 'Inter', sans-serif;
-}
-h1, h2, h3, h4 {
-    font-family: 'Plus Jakarta Sans', sans-serif !important;
-    letter-spacing: -0.02em;
-}
-.hero-banner {
-    background: linear-gradient(135deg, #0A192F 0%, #112240 55%, #1E3A8A 100%);
-    color: #FFFFFF;
-    padding: 2rem 2.2rem;
-    border-radius: 20px;
-    border: 1px solid rgba(251, 191, 36, 0.35);
-    box-shadow: 0 18px 36px -12px rgba(10, 25, 47, 0.45);
-    margin-bottom: 1.5rem;
-}
-.gold-banner {
-    background: linear-gradient(135deg, #0A192F 0%, #1E293B 55%, #78350F 100%);
-    color: #FFFFFF;
-    padding: 1.75rem 2rem;
-    border-radius: 20px;
-    border: 1.5px solid #F59E0B;
-    box-shadow: 0 16px 32px -10px rgba(120, 53, 15, 0.35);
-    margin-bottom: 1.5rem;
-}
-.bkn-header {
-    background: linear-gradient(90deg, #082F49 0%, #0C4A6E 50%, #082F49 100%);
-    color: #FFFFFF;
-    padding: 1.25rem 1.5rem;
-    border-radius: 14px;
-    border-bottom: 4px solid #FBBF24;
-    margin-bottom: 1rem;
-}
-.rekom-card {
-    background: #FFFFFF;
-    border-left: 5px solid #DC2626;
-    border-top: 1px solid #E2E8F0;
-    border-right: 1px solid #E2E8F0;
-    border-bottom: 1px solid #E2E8F0;
-    padding: 1rem 1.25rem;
-    border-radius: 12px;
-    margin-bottom: 0.75rem;
-}
-.rekom-card-med {
-    border-left-color: #D97706;
-}
-div[data-testid="stMetric"] {
-    background-color: #FFFFFF;
-    border: 1px solid #E2E8F0;
-    padding: 0.9rem 1.1rem;
-    border-radius: 14px;
-    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
-}
+    .main { background-color: #F8FAFC; }
+    .hero-banner {
+        background: linear-gradient(135deg, #082F49 0%, #0F2942 60%, #1E3A8A 100%);
+        color: #FFFFFF;
+        padding: 26px 30px;
+        border-radius: 18px;
+        border-bottom: 4px solid #FBBF24;
+        box-shadow: 0 10px 25px -5px rgba(8, 47, 73, 0.25);
+        margin-bottom: 20px;
+    }
+    .bkn-header {
+        background: linear-gradient(90deg, #082F49 0%, #0C4A6E 100%);
+        color: #FFFFFF;
+        padding: 16px 22px;
+        border-radius: 12px;
+        border-bottom: 4px solid #FBBF24;
+        margin-bottom: 14px;
+    }
+    .pkg-card {
+        background: #FFFFFF;
+        border: 1px solid #E2E8F0;
+        border-top: 4px solid #0F2942;
+        border-radius: 14px;
+        padding: 18px;
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
+        height: 100%;
+    }
+    .pkg-card-gold {
+        border-top: 4px solid #F59E0B;
+        background: linear-gradient(180deg, #FFFBEB 0%, #FFFFFF 35%);
+    }
+    .rekom-card {
+        background: #FFF1F2;
+        border-left: 5px solid #E11D48;
+        padding: 14px 16px;
+        border-radius: 10px;
+        margin-bottom: 10px;
+    }
+    .rekom-card-med {
+        background: #FFFBEB;
+        border-left: 5px solid #D97706;
+    }
 </style>
 """, unsafe_allow_html=True)
 
+if "low_bandwidth_mode" not in st.session_state:
+    st.session_state.low_bandwidth_mode = False
+
+active_user = st.session_state.get("authenticated_user", None)
+
 # ==============================================================================
-# MANAJEMEN SESI PENGGUNA AKTIF & SIDEBAR MULTI-ROLE NAVIGATION
+# SIDEBAR NAVIGASI BERBASIS RBAC (BERSIH PASCA-LOGIN)
 # ==============================================================================
-if "logged_in_user" not in st.session_state:
-    conn_init = get_connection()
-    default_row = conn_init.execute("SELECT * FROM users WHERE email = 'rizky.gold@sahabatcpns.id'").fetchone()
-    conn_init.close()
-    st.session_state.logged_in_user = dict(default_row) if default_row else {
-        "nik": "3201011508980001",
-        "nama_lengkap": "Rizky Pratama, S.Kom",
-        "email": "rizky.gold@sahabatcpns.id",
-        "role_tier": "Member Gold (SKD & SKB)",
-        "mode_disabilitas": "Umum (100 Menit)",
-        "jenis_formasi": "Umum",
-        "nilai_tpk_kdkmp": 0,
-        "skor_skd_2024": 432
-    }
-
-active_user = st.session_state.logged_in_user
-
-MENU_ROLES = [
-    "1. UI Dashboard & Portal Umum",
-    "2. UI Login & Registrasi Member",
-    "3. UI Member Gratis",
-    "4. UI Member Premium SKD",
-    "5. UI Member Premium SKB",
-    "6. UI Member Gold (SKD & SKB)",
-    "7. UI Member Operator & Admin",
-    "8. Simulasi CAT Sistem BKN (Acak Random)",
-    "9. Skema Database ERD & Panduan Deployment"
-]
-
-if "active_menu" not in st.session_state or st.session_state.active_menu not in MENU_ROLES:
-    st.session_state.active_menu = MENU_ROLES[0]
-
 with st.sidebar:
     st.markdown("### 🏛️ Sahabat Try Out CPNS")
     st.caption("Standar KepmenPANRB No. 674 Tahun 2026")
     st.divider()
 
-    with st.container(border=True):
-        st.markdown(f"**👤 {active_user['nama_lengkap']}**")
-        st.caption(f"NIK: `{active_user['nik']}`\nTier: **{active_user['role_tier']}**")
+    if active_user is None:
+        st.info("👋 **Mode Pengunjung (Belum Login)**
+Silakan masuk atau daftar akun untuk menyimpan progres Try Out secara permanen.")
+        menu_options = [
+            "Portal Umum & Katalog Paket",
+            "Login & Registrasi Member",
+            "Simulasi CAT Sistem BKN (Uji Coba)"
+        ]
+    else:
+        role_now = active_user["role_tier"]
+        st.success(f"👤 **{active_user['nama_lengkap']}**
 
-    selected_role = st.radio(
-        "Navigasi Multi-Role UI:",
-        MENU_ROLES,
-        index=MENU_ROLES.index(st.session_state.active_menu)
-    )
-    st.session_state.active_menu = selected_role
+Role: `{role_now}`
+Instansi: {active_user['instansi_tujuan']}")
+        if st.button("🚪 Keluar (Logout)", use_container_width=True):
+            log_activity(active_user["email"], "LOGOUT", "Pengguna keluar dari sesi")
+            st.session_state.pop("authenticated_user", None)
+            st.session_state.pop("cat_session_seed", None)
+            st.rerun()
 
+        st.divider()
+        if role_now == "Member Gratis":
+            menu_options = ["Dashboard Member Gratis", "Simulasi CAT Sistem BKN (Acak Random)"]
+        elif role_now == "Member Premium SKD":
+            menu_options = ["Dashboard Member Premium SKD", "Simulasi CAT Sistem BKN (Acak Random)"]
+        elif role_now == "Member Premium SKB":
+            menu_options = ["Dashboard Member Premium SKB", "Simulasi CAT Sistem BKN (Acak Random)"]
+        elif role_now == "Member Gold (SKD & SKB)":
+            menu_options = ["Dashboard Member Gold (SKD & SKB)", "Simulasi CAT Sistem BKN (Acak Random)"]
+        else:
+            # Admin Utama & Member Operator
+            menu_options = [
+                "Panel Admin & Operator",
+                "Simulasi CAT Sistem BKN (Acak Random)",
+                "Skema Database ERD & Panduan Deployment"
+            ]
+
+    selected_role = st.radio("Menu Ruang Kerja:", menu_options)
     st.divider()
     st.session_state.low_bandwidth_mode = st.toggle(
         "📶 Mode Hemat Data (Jaringan Lemah)",
         value=st.session_state.low_bandwidth_mode,
-        help="Menonaktifkan grafik interaktif berat agar hemat kuota & cepat diakses pada sinyal lemah."
+        help="Menonaktifkan grafik berat agar halaman tetap ringan & stabil saat sinyal terbatas."
     )
-    st.info("💾 **Auto-Sync DB Aktif:** Seluruh registrasi, soal, paket, berita & hasil CAT tersimpan otomatis.")
 
 # ==============================================================================
-# 1. UI DASHBOARD & PORTAL UMUM
+# 1. PORTAL UMUM & KATALOG PAKET
 # ==============================================================================
-if selected_role.startswith("1."):
+if selected_role == "Portal Umum & Katalog Paket":
     st.markdown("""
     <div class="hero-banner">
-        <span style="background:rgba(251,191,36,0.2); color:#FCD34D; border:1px solid rgba(251,191,36,0.45); padding:4px 12px; border-radius:20px; font-size:12px; font-weight:700;">
-            ✨ KEPUTUSAN MENTERI PANRB NOMOR 674 TAHUN 2026
+        <span style="background:#FBBF24; color:#082F49; padding:4px 12px; border-radius:20px; font-weight:800; font-size:11px;">
+            REGULASI RESMI KEPMENPANRB NOMOR 674 TAHUN 2026
         </span>
-        <h1 style="margin-top:12px; margin-bottom:6px; font-size:2rem;">Sahabat Try Out CPNS — Platform Simulasi CAT BKN</h1>
-        <p style="color:#CBD5E1; font-size:0.95rem; max-width:820px; margin-bottom:0;">
-            Sistem simulasi seleksi CPNS 2026 berstandar CAT BKN dengan pengacakan soal & opsi jawaban otomatis, kalibrasi 3 tingkat kesulitan (Basic, Intermediate, HOTS & FR), serta diagnostik kecerdasan buatan pasca-ujian.
+        <h1 style="margin:10px 0 6px 0; font-size:1.9rem;">Sahabat Try Out CPNS 2026 — Sistem CAT Standar BKN</h1>
+        <p style="margin:0; color:#E0F2FE; font-size:0.95rem;">
+            Simulasi SKD 110 Soal (TWK Bahasa Indonesia, TIU Penalaran Induktif, TKP Anti Radikalisme) & SKB 80/100 Soal dengan Diagnostik Cerdas.
         </p>
     </div>
     """, unsafe_allow_html=True)
 
+    # Pengumuman & Berita Resmi dari Database
     conn = get_connection()
-    total_soal_db = conn.execute("SELECT COUNT(*) FROM questions").fetchone()[0]
-    total_user_db = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
-    total_sess_db = conn.execute("SELECT COUNT(*) FROM exam_sessions").fetchone()[0]
-    df_packages = pd.read_sql_query("SELECT * FROM packages WHERE status_paket = 'Aktif' ORDER BY id ASC", conn)
-    df_news = pd.read_sql_query("SELECT * FROM news_announcements WHERE status_tayang = 'Terbit' ORDER BY id DESC", conn)
+    df_news = pd.read_sql_query(
+        "SELECT jenis_konten, judul, ringkasan, isi_lengkap, prioritas, created_at FROM news_announcements WHERE status_tayang='Terbit' ORDER BY id DESC LIMIT 4",
+        conn
+    )
+    df_pkgs = pd.read_sql_query(
+        "SELECT * FROM packages WHERE status_paket='Aktif' ORDER BY harga_rp ASC",
+        conn
+    )
     conn.close()
 
-    m1, m2, m3, m4 = st.columns(4)
-    m1.metric("Bank Soal Terkalibrasi", f"{total_soal_db} Butir", "TWK • TIU • TKP • SKB")
-    m2.metric("Peserta Terdaftar", f"{total_user_db} Akun", "Multi-Role Tier")
-    m3.metric("Sesi CAT Selesai", f"{total_sess_db} Sesi", "Tersimpan Permanen")
-    m4.metric("Standar Ambang Batas", "65 / 80 / 166", "Maks. 550 Poin")
-
     if not df_news.empty:
-        st.subheader("📢 Pengumuman & Berita Resmi Seleksi CPNS 2026")
-        for _, nw in df_news.iterrows():
-            badge_icon = "🚨" if nw["prioritas"] == "Penting" else "📰"
-            with st.expander(f"{badge_icon} [{nw['jenis_konten'].upper()}] {nw['judul']} — ({nw['created_at'][:10]})", expanded=(nw["prioritas"] == "Penting")):
-                st.write(nw["isi_lengkap"])
-                st.caption(f"Diterbitkan oleh: {nw['penulis_email']}")
-
-    st.subheader("📦 Katalog Paket Try Out & Tingkatan Kognitif (Live Database)")
-    if not df_packages.empty:
-        cols_pkg = st.columns(min(3, len(df_packages)))
-        for idx_p, (_, pkg) in enumerate(df_packages.iterrows()):
-            with cols_pkg[idx_p % 3]:
+        st.subheader("📢 Pengumuman & Informasi Resmi CPNS TA 2026")
+        n_cols = st.columns(min(2, len(df_news)))
+        for idx, row in df_news.iterrows():
+            with n_cols[idx % len(n_cols)]:
                 with st.container(border=True):
-                    harga_lbl = "GRATIS" if int(pkg["harga_rp"]) == 0 else f"Rp {int(pkg['harga_rp']):,}".replace(",", ".")
-                    st.markdown(f"**{pkg['nama_paket']}**")
-                    st.caption(f"Tier: `{pkg['akses_tier']}` • **{pkg['jumlah_soal']} Soal ({pkg['durasi_menit']} Menit)**")
-                    st.write(pkg["deskripsi"])
-                    st.markdown(f"#### {harga_lbl}")
-                    if st.button("🚀 Mulai / Pilih Paket", key=f"pub_pkg_{pkg['id']}", use_container_width=True):
-                        st.session_state.active_menu = "2. UI Login & Registrasi Member"
-                        st.rerun()
+                    badge = "🔴 PENTING" if row["prioritas"] == "Penting" else "📰 BERITA"
+                    st.caption(f"{badge} • {row['jenis_konten']} • {row['created_at'][:10]}")
+                    st.markdown(f"**{row['judul']}**")
+                    st.write(row["ringkasan"])
+                    with st.expander("Baca Selengkapnya"):
+                        st.write(row["isi_lengkap"])
 
-    st.subheader("📚 Struktur Materi SKD & SKB (KepmenPANRB No. 674 Tahun 2026)")
-    t_twk, t_tiu, t_tkp, t_skb_info = st.tabs([
-        "TWK (30 Soal • PG 65)",
-        "TIU (35 Soal • PG 80)",
-        "TKP (45 Soal • PG 166)",
-        "SKB (80 / 100 Soal • 90 Menit)"
-    ])
-    with t_twk:
-        for k, v in KEPMENPANRB_2026["skd"]["komponen"]["TWK"]["sub_materi"].items():
-            st.markdown(f"- **{k}:** {v}")
-    with t_tiu:
-        for k, v in KEPMENPANRB_2026["skd"]["komponen"]["TIU"]["sub_materi"].items():
-            st.markdown(f"- **{k}:** {v}")
-    with t_tkp:
-        for k, v in KEPMENPANRB_2026["skd"]["komponen"]["TKP"]["sub_materi"].items():
-            st.markdown(f"- **{k}:** {v}")
-    with t_skb_info:
-        st.info("SKB dilaksanakan 90 menit (120 menit disabilitas sensorik netra): 80 soal untuk jabatan dominan hitungan (maks. 400) atau 100 soal non-hitungan (maks. 500). Peserta SDM KDKMP/KNMP dengan TPK >= 120 memperoleh tambahan +10% dari nilai maksimal SKB.")
+    st.divider()
+    st.subheader("💎 Pilihan Paket Belajar & Simulasi CAT CPNS 2026")
+    p_cols = st.columns(len(df_pkgs)) if not df_pkgs.empty else st.columns(1)
+    for idx, p in df_pkgs.iterrows():
+        with p_cols[idx]:
+            is_gold = "Gold" in p["akses_tier"]
+            css_cls = "pkg-card pkg-card-gold" if is_gold else "pkg-card"
+            harga_txt = "GRATIS" if p["harga_rp"] == 0 else f"Rp {p['harga_rp']:,}".replace(",", ".")
+            st.markdown(f"""
+            <div class="{css_cls}">
+                <span style="font-size:11px; font-weight:800; color:#0284C7;">{p['akses_tier'].upper()}</span>
+                <h4 style="margin:6px 0; color:#0F172A;">{p['nama_paket']}</h4>
+                <h2 style="margin:6px 0; color:#0F2942;">{harga_txt}</h2>
+                <p style="font-size:12px; color:#475569;">{p['deskripsi_singkat']}</p>
+            </div>
+            """, unsafe_allow_html=True)
 
 # ==============================================================================
-# 2. UI LOGIN & REGISTRASI MEMBER (TERSIMPAN PERMANEN DENGAN SHA-256)
+# 2. LOGIN & REGISTRASI MEMBER (TANPA NIK DEMI KENYAMANAN USER)
 # ==============================================================================
-elif selected_role.startswith("2."):
-    st.title("🔐 Portal Autentikasi: Login & Registrasi Peserta CPNS 2026")
-    st.caption("Seluruh pendaftaran akun baru dan riwayat sesi login otomatis terenkripsi SHA-256 dan tersimpan permanen ke database.")
+elif selected_role == "Login & Registrasi Member":
+    st.title("🔐 Portal Autentikasi & Pendaftaran Peserta")
+    st.caption("Seluruh akun & riwayat simulasi tersimpan permanen dengan enkripsi SHA-256.")
 
-    tab_login, tab_reg = st.tabs(["🔑 Masuk (Login Akun)", "📝 Daftar Akun Baru (Registrasi)"])
+    tab_login, tab_reg = st.tabs(["🔑 Masuk (Login)", "📝 Daftar Akun Baru (Registrasi)"])
 
     with tab_login:
-        col_l1, col_l2 = st.columns([1.3, 1])
-        with col_l1:
-            with st.form("form_login_cpns"):
-                ident_in = st.text_input("Email atau NIK (16 Digit):", placeholder="Contoh: rizky.gold@sahabatcpns.id")
-                pw_in = st.text_input("Kata Sandi:", type="password", placeholder="Default akun demo: 123456")
-                if st.form_submit_button("Masuk ke Dashboard", type="primary", use_container_width=True):
-                    ok, res_login = authenticate_user(ident_in, pw_in)
-                    if ok:
-                        st.session_state.logged_in_user = res_login
-                        role_map = {
-                            "Member Gratis": "3. UI Member Gratis",
-                            "Member Premium SKD": "4. UI Member Premium SKD",
-                            "Member Premium SKB": "5. UI Member Premium SKB",
-                            "Member Gold (SKD & SKB)": "6. UI Member Gold (SKD & SKB)",
-                            "Member Operator": "7. UI Member Operator & Admin",
-                            "Admin Utama": "7. UI Member Operator & Admin",
-                        }
-                        st.session_state.active_menu = role_map.get(res_login["role_tier"], "3. UI Member Gratis")
-                        st.success(f"Selamat datang kembali, {res_login['nama_lengkap']}!")
+        c_l1, c_l2 = st.columns([1.2, 1])
+        with c_l1:
+            with st.form("form_login_member"):
+                st.subheader("Masuk ke Ruang Belajar / Admin")
+                l_email = st.text_input("Alamat Email:", placeholder="contoh: idihermansyah677@gmail.com")
+                l_pass = st.text_input("Kata Sandi:", type="password", placeholder="Masukkan kata sandi Anda...")
+                if st.form_submit_button("Masuk Sekarang", type="primary", use_container_width=True):
+                    user_obj, msg = authenticate_user(l_email, l_pass)
+                    if user_obj:
+                        st.session_state.authenticated_user = user_obj
+                        st.success(f"✅ {msg} Mengarahkan ke ruang kerja {user_obj['role_tier']}...")
+                        time.sleep(0.5)
                         st.rerun()
                     else:
-                        st.error(res_login)
+                        st.error(f"❌ {msg}")
 
-        with col_l2:
+        with c_l2:
             with st.container(border=True):
-                st.markdown("#### ⚡ Login Cepat Akun Demo (1-Klik)")
-                st.caption("Gunakan akun simulasi berikut untuk menguji seluruh antarmuka Multi-Role:")
+                st.markdown("#### ⚡ Akses Demo Cepat (1-Klik)")
+                st.caption("Gunakan tombol di bawah untuk menguji tampilan tiap peran secara instan:")
                 demo_accounts = [
-                    ("Member Gratis", "siti.gratis@sahabatcpns.id"),
-                    ("Member Premium SKD", "anisa.skd@sahabatcpns.id"),
-                    ("Member Premium SKB", "dimas.skb@sahabatcpns.id"),
-                    ("Member Gold (SKD & SKB)", "rizky.gold@sahabatcpns.id"),
-                    ("Member Operator", "operator@sahabatcpns.id"),
-                    ("Admin Utama", "admin@sahabatcpns.id"),
+                    ("🛡️ Admin Utama (Idi Hermansyah)", "idihermansyah677@gmail.com", "Ped2nncdba*"),
+                    ("👑 Member Gold (SKD & SKB)", "rizky.gold@gmail.com", "Member123!"),
+                    ("📘 Member Premium SKD", "siti.skd@gmail.com", "Member123!"),
+                    ("📗 Member Premium SKB", "ahmad.skb@gmail.com", "Member123!"),
+                    ("🆓 Member Gratis", "nadia.gratis@gmail.com", "Member123!"),
                 ]
-                for lbl_d, em_d in demo_accounts:
-                    if st.button(f"Masuk sebagai {lbl_d}", key=f"quick_login_{em_d}", use_container_width=True):
-                        ok_d, u_d = authenticate_user(em_d, "123456")
-                        if ok_d:
-                            st.session_state.logged_in_user = u_d
-                            role_map = {
-                                "Member Gratis": "3. UI Member Gratis",
-                                "Member Premium SKD": "4. UI Member Premium SKD",
-                                "Member Premium SKB": "5. UI Member Premium SKB",
-                                "Member Gold (SKD & SKB)": "6. UI Member Gold (SKD & SKB)",
-                                "Member Operator": "7. UI Member Operator & Admin",
-                                "Admin Utama": "7. UI Member Operator & Admin",
-                            }
-                            st.session_state.active_menu = role_map.get(u_d["role_tier"], "3. UI Member Gratis")
+                for label_btn, d_mail, d_pwd in demo_accounts:
+                    if st.button(label_btn, use_container_width=True):
+                        u_obj, _ = authenticate_user(d_mail, d_pwd)
+                        if u_obj:
+                            st.session_state.authenticated_user = u_obj
                             st.rerun()
 
     with tab_reg:
-        with st.form("form_registrasi_cpns"):
-            r_c1, r_c2 = st.columns(2)
-            reg_nik = r_c1.text_input("Nomor Induk Kependudukan (NIK 16 Digit)*:", max_chars=16, placeholder="320101XXXXXXXXXX")
-            reg_nama = r_c2.text_input("Nama Lengkap & Gelar*:", placeholder="Contoh: Budi Santoso, S.Kom")
-            reg_email = r_c1.text_input("Alamat Email Aktif*:", placeholder="budi.santoso@email.com")
-            reg_hp = r_c2.text_input("Nomor WhatsApp:", placeholder="0812XXXXXXXX")
-            reg_pw = r_c1.text_input("Buat Kata Sandi*:", type="password")
-            reg_instansi = r_c2.text_input("Instansi / Formasi Tujuan:", value="Kementerian / Pemerintah Daerah")
-            reg_tier = r_c1.selectbox("Pilih Paket Keanggotaan:", [
+        st.subheader("Formulir Pendaftaran Peserta Baru")
+        st.info("🔒 Demi kenyamanan dan privasi Anda, pendaftaran tidak memerlukan pengisian NIK KTP. Sistem akan membuatkan Kode ID Peserta secara otomatis.")
+        with st.form("form_registrasi_user"):
+            r1, r2 = st.columns(2)
+            reg_nama = r1.text_input("Nama Lengkap & Gelar*:", placeholder="Contoh: Rina Marlina, S.Pd.")
+            reg_email = r2.text_input("Alamat Email Aktif*:", placeholder="Contoh: rina.marlina@gmail.com")
+
+            r3, r4 = st.columns(2)
+            reg_pass = r3.text_input("Kata Sandi (Min. 6 Karakter)*:", type="password")
+            reg_hp = r4.text_input("Nomor WhatsApp Aktif:", placeholder="0812xxxxxxxx")
+
+            r5, r6 = st.columns(2)
+            reg_instansi = r5.text_input("Instansi / Formasi Tujuan:", value="Kementerian / Pemerintah Daerah")
+            reg_tier = r6.selectbox("Pilih Paket Keanggotaan:", [
                 "Member Gratis",
                 "Member Premium SKD",
                 "Member Premium SKB",
                 "Member Gold (SKD & SKB)"
             ])
-            reg_dis = r_c2.selectbox("Mode Waktu CAT (Diktum F.2 & G.3):", [
-                "Umum (100 Menit)",
-                "Disabilitas Sensorik Netra (130 Menit)"
+
+            r7, r8, r9 = st.columns(3)
+            reg_dis = r7.selectbox("Mode Waktu CAT (Diktum F.2 & G.3):", [
+                "Reguler (100m SKD / 90m SKB)",
+                "Disabilitas Netra (130m SKD / 120m SKB)"
             ])
-            reg_formasi = r_c1.selectbox("Jenis Formasi:", ["Umum", "KDKMP / KNMP", "Disabilitas", "Cumlaude"])
-            reg_tpk = r_c2.number_input("Nilai TPK (Khusus KDKMP/KNMP, isi 0 jika Umum):", min_value=0, max_value=200, value=0)
-            reg_skd24 = st.number_input("Skor SKD Tahun Anggaran 2024 (Opsional, isi 0 jika belum ada):", min_value=0, max_value=550, value=0)
+            reg_formasi = r8.selectbox("Jenis Penetapan Formasi:", ["Umum", "KDKMP / KNMP"])
+            reg_tpk = r9.number_input("Nilai TPK (Khusus KDKMP/KNMP):", min_value=0, max_value=200, value=0)
 
-            if st.form_submit_button("💾 Daftar & Simpan Permanen ke Database", type="primary", use_container_width=True):
-                if len(reg_nik.strip()) != 16 or not reg_nik.strip().isdigit():
-                    st.error("NIK wajib terdiri dari tepat 16 digit angka.")
-                elif not reg_nama.strip() or not reg_email.strip() or len(reg_pw) < 4:
-                    st.error("Nama lengkap, email, dan kata sandi (min. 4 karakter) wajib diisi.")
+            reg_skd24 = st.number_input("Skor SKD TA 2024 Sebelumnya (Opsional, isi 0 jika belum ada):", min_value=0, max_value=550, value=0)
+
+            if st.form_submit_button("✅ Daftar Akun Sekarang", type="primary", use_container_width=True):
+                ok, res_msg = register_new_user(
+                    reg_nama, reg_email, reg_pass, reg_hp, reg_instansi,
+                    reg_tier, reg_dis, reg_formasi, reg_tpk, reg_skd24
+                )
+                if ok:
+                    st.success(f"🎉 {res_msg}")
                 else:
-                    ok_reg, msg_reg = register_new_user(
-                        reg_nik, reg_nama, reg_email, reg_pw, reg_hp, reg_instansi,
-                        reg_tier, reg_dis, reg_formasi, reg_tpk, reg_skd24
-                    )
-                    if ok_reg:
-                        st.success(msg_reg)
-                    else:
-                        st.error(msg_reg)
+                    st.error(f"⚠️ {res_msg}")
 
 # ==============================================================================
-# 3. UI MEMBER GRATIS (110 SOAL • 100 MENIT • BASIC / STANDARD + MINI 10 SOAL)
+# 3-6. DASHBOARD KHUSUS MEMBER (GRATIS, PREMIUM SKD, PREMIUM SKB, GOLD)
 # ==============================================================================
-elif selected_role.startswith("3."):
-    spec_gratis = ROLE_QUOTA_SPEC["Member Gratis"]
-    st.title("🎓 Dashboard Member Gratis")
-    st.caption(f"Peserta: **{active_user['nama_lengkap']}** | NIK: `{active_user['nik']}` | {spec_gratis['deskripsi_akses']}")
+elif selected_role in (
+    "Dashboard Member Gratis",
+    "Dashboard Member Premium SKD",
+    "Dashboard Member Premium SKB",
+    "Dashboard Member Gold (SKD & SKB)"
+):
+    tier_name = active_user["role_tier"]
+    spec = ROLE_QUOTA_SPEC[tier_name]
 
-    conn = get_connection()
-    df_hist_free = pd.read_sql_query("SELECT * FROM exam_sessions WHERE user_nik = ? ORDER BY id DESC", conn, params=(active_user["nik"],))
-    conn.close()
-
-    g1, g2, g3, g4 = st.columns(4)
-    g1.metric("Status Keanggotaan", "Member Gratis", "Level: Basic / Standard")
-    g2.metric("Paket SKD Utama", "110 Soal • 100 Menit", "Tingkat Dasar")
-    g3.metric("Simulasi Kilat", "10 Soal • 10 Menit", "Latihan Cepat CAT")
-    g4.metric("Simulasi Selesai", f"{len(df_hist_free)} Sesi", "Tersimpan di Database")
-
-    col_f1, col_f2, col_f3 = st.columns(3)
-    with col_f1:
-        with st.container(border=True):
-            st.success("✅ **TERSEDIA GRATIS — Try Out SKD Dasar #01**")
-            st.write("**110 Soal • Durasi 100 Menit** (130 Menit Disabilitas Netra) dengan tingkat soal **Basic / Standard (Dasar)**.")
-            if st.button("▶️ Mulai Try Out SKD 110 Soal (100 Menit)", type="primary", use_container_width=True):
-                st.session_state.preset_cat_mode = "SKD (110 Soal • 100 Menit)"
-                st.session_state.preset_cat_level = "Basic / Standard"
-                st.session_state.active_menu = "8. Simulasi CAT Sistem BKN (Acak Random)"
-                st.rerun()
-
-    with col_f2:
-        with st.container(border=True):
-            st.info("⚡ **SIMULASI KILAT — Latihan CAT 10 Soal**")
-            st.write("**10 Soal Acak • Durasi 10 Menit** (3 TWK, 3 TIU, 4 TKP) tingkat **Basic / Standard** untuk pemanasan cepat.")
-            if st.button("⏱️ Mulai Simulasi 10 Soal (10 Menit)", use_container_width=True):
-                st.session_state.preset_cat_mode = "Simulasi Kilat (10 Soal • 10 Menit)"
-                st.session_state.preset_cat_level = "Basic / Standard"
-                st.session_state.active_menu = "8. Simulasi CAT Sistem BKN (Acak Random)"
-                st.rerun()
-
-    with col_f3:
-        with st.container(border=True):
-            st.warning("🔒 **UPGRADE PAKET INTERMEDIATE & HOTS/FR**")
-            st.write("Buka **5 Try Out Intermediate** (Premium) atau **10 SKD + 5 SKB HOTS & FR** (Member Gold).")
-            if st.button("⭐ Lihat Paket Premium & Gold", use_container_width=True):
-                st.session_state.active_menu = "2. UI Login & Registrasi Member"
-                st.rerun()
-
-    if not df_hist_free.empty:
-        st.subheader("📜 Riwayat Simulasi CAT Anda (Live Database)")
-        st.dataframe(df_hist_free[["id", "kategori_ujian", "skor_twk", "skor_tiu", "skor_tkp", "status_pg", "rekomendasi_ringkas", "waktu_selesai"]], use_container_width=True, hide_index=True)
-
-# ==============================================================================
-# 4. UI MEMBER PREMIUM SKD (5 TRY OUT • 110 SOAL • 100 MENIT • INTERMEDIATE)
-# ==============================================================================
-elif selected_role.startswith("4."):
-    spec_skd = ROLE_QUOTA_SPEC["Member Premium SKD"]
-    st.title("📘 Dashboard Member Premium SKD")
-    st.caption(f"Peserta: **{active_user['nama_lengkap']}** | {spec_skd['deskripsi_akses']}")
-
-    conn = get_connection()
-    df_skd_hist = pd.read_sql_query("SELECT * FROM exam_sessions WHERE user_nik = ? AND kategori_ujian LIKE 'SKD%' ORDER BY id DESC", conn, params=(active_user["nik"],))
-    conn.close()
-
-    # Simulasi Ketentuan Penggunaan Nilai SKD TA 2024 (Diktum F.6 KepmenPANRB 674/2026)
-    with st.expander("⚖️ Kalkulator Strategi Diktum F.6: Gunakan Nilai SKD TA 2024 vs Ikut Tes SKD 2026", expanded=True):
-        c_s1, c_s2, c_s3 = st.columns([1.2, 1.2, 1.6])
-        skor_2024_in = c_s1.number_input("Nilai Kumulatif SKD TA 2024 Anda:", min_value=0, max_value=550, value=int(active_user.get("skor_skd_2024", 432)))
-        jenjang_sama = c_s2.checkbox("NIK & Jenjang Pendidikan Sama dengan 2024", value=True)
-        memenuhi_pg_26 = c_s2.checkbox("Memenuhi Ambang Batas SKD 2026", value=True)
-        if jenjang_sama and memenuhi_pg_26 and skor_2024_in >= 311:
-            c_s3.success(f"**Layak Menggunakan Skor SKD 2024 ({skor_2024_in} poin)!** Perhatian (Diktum F.6.b-c): Jika Anda memilih mendaftar ujian SKD 2026, maka nilai SKD 2024 otomatis gugur dan digantikan nilai baru.")
-        else:
-            c_s3.warning("Anda wajib mengikuti ujian SKD Tahun Anggaran 2026 karena syarat penggunaan nilai periode sebelumnya belum terpenuhi.")
-
-    k1, k2, k3, k4 = st.columns(4)
-    k1.metric("Kuota Paket SKD", "5 Try Out SKD", "110 Soal • 100 Menit")
-    k2.metric("Tingkat Kesulitan", "Intermediate", "Menengah (Standar 2026)")
-    k3.metric("Ambang Batas TWK / TIU", "65 / 80", "Maks. 150 / 175")
-    k4.metric("Ambang Batas TKP", "166 / 225", "Skor Berjenjang 1-5")
-
-    st.subheader("🗂️ Daftar 5 Paket Try Out SKD Intermediate (110 Soal • Durasi 100 Menit)")
-    cols_to5 = st.columns(5)
-    for idx_to in range(1, 6):
-        with cols_to5[idx_to - 1]:
-            with st.container(border=True):
-                st.markdown(f"**Try Out SKD #{idx_to}**")
-                st.caption("110 Soal • 100 Menit\nLevel: `Intermediate`")
-                if st.button(f"▶️ Mulai #{idx_to}", key=f"btn_prem_skd_{idx_to}", type="primary", use_container_width=True):
-                    st.session_state.preset_cat_mode = "SKD (110 Soal • 100 Menit)"
-                    st.session_state.preset_cat_level = "Intermediate"
-                    st.session_state.active_menu = "8. Simulasi CAT Sistem BKN (Acak Random)"
-                    st.rerun()
-
-    if st.button("⚡ Latihan Simulasi Cepat SKD (10 Soal • 10 Menit • Intermediate)"):
-        st.session_state.preset_cat_mode = "Simulasi Kilat (10 Soal • 10 Menit)"
-        st.session_state.preset_cat_level = "Intermediate"
-        st.session_state.active_menu = "8. Simulasi CAT Sistem BKN (Acak Random)"
-        st.rerun()
-
-    if not df_skd_hist.empty:
-        st.subheader("📊 Riwayat & Rekomendasi Peningkatan SKD")
-        st.dataframe(df_skd_hist[["id", "skor_twk", "skor_tiu", "skor_tkp", "status_pg", "rekomendasi_ringkas", "waktu_selesai"]], use_container_width=True, hide_index=True)
-
-# ==============================================================================
-# 5. UI MEMBER PREMIUM SKB (5 TRY OUT • 100 SOAL • 90 MENIT • INTERMEDIATE)
-# ==============================================================================
-elif selected_role.startswith("5."):
-    spec_skb = ROLE_QUOTA_SPEC["Member Premium SKB"]
-    st.title("🎯 Dashboard Member Premium SKB")
-    st.caption(f"Peserta: **{active_user['nama_lengkap']}** | {spec_skb['deskripsi_akses']}")
-
-    st.subheader("🗂️ Daftar 5 Paket Try Out SKB Intermediate (100 Soal • Durasi 90 Menit)")
-    cols_skb5 = st.columns(5)
-    for idx_sb in range(1, 6):
-        with cols_skb5[idx_sb - 1]:
-            with st.container(border=True):
-                st.markdown(f"**Try Out SKB #{idx_sb}**")
-                st.caption("100 Soal • 90 Menit\nLevel: `Intermediate`")
-                if st.button(f"▶️ Mulai SKB #{idx_sb}", key=f"btn_prem_skb_{idx_sb}", type="primary", use_container_width=True):
-                    st.session_state.preset_cat_mode = "SKB (100 Soal • 90 Menit)"
-                    st.session_state.preset_cat_level = "Intermediate"
-                    st.session_state.active_menu = "8. Simulasi CAT Sistem BKN (Acak Random)"
-                    st.rerun()
-
-    with st.container(border=True):
-        st.subheader("🧮 Simulator Nilai Akhir SKB & Afirmasi SDM KDKMP / KNMP (Diktum G.4 – G.7)")
-        col_b1, col_b2, col_b3 = st.columns(3)
-        tipe_skb_sim = col_b1.selectbox("Karakteristik Jabatan (Diktum G.4):", [
-            "Non-Hitungan Dominan (100 Soal • Maks. 500)",
-            "Dominan Operasi Perhitungan (80 Soal • Maks. 400)"
-        ])
-        maks_skb_sim = 400 if "80 Soal" in tipe_skb_sim else 500
-        skor_skb_mentah = col_b2.slider("Simulasi Skor SKB Murni Anda:", min_value=0, max_value=maks_skb_sim, value=min(415, maks_skb_sim))
-        is_kdkmp = col_b3.checkbox("Peserta SDM KDKMP / KNMP", value=(active_user.get("jenis_formasi") == "KDKMP / KNMP"))
-        tpk_score_sim = col_b3.number_input("Nilai Tes Potensi Kognitif (TPK):", min_value=0, max_value=200, value=int(active_user.get("nilai_tpk_kdkmp", 132)))
-
-        bonus_afirmasi = (0.10 * maks_skb_sim) if (is_kdkmp and tpk_score_sim >= 120) else 0.0
-        nilai_skb_akhir = min(float(maks_skb_sim), float(skor_skb_mentah) + bonus_afirmasi)
-
-        m_skb1, m_skb2, m_skb3 = st.columns(3)
-        m_skb1.metric("Skor SKB Murni", f"{skor_skb_mentah} / {maks_skb_sim}")
-        m_skb2.metric("Tambahan Afirmasi +10%", f"+{bonus_afirmasi:.0f} poin", "Aktif (TPK ≥ 120)" if bonus_afirmasi > 0 else "Tidak Aktif")
-        m_skb3.metric("Nilai Akhir SKB (Diktum G.7)", f"{nilai_skb_akhir:.0f} / {maks_skb_sim}", "Capped Maksimal")
-
-# ==============================================================================
-# 6. UI MEMBER GOLD (10 TRY OUT SKD 110 SOAL/100 MNT + 5 TRY OUT SKB 100 SOAL/90 MNT • HOTS & FR)
-# ==============================================================================
-elif selected_role.startswith("6."):
-    spec_gold = ROLE_QUOTA_SPEC["Member Gold (SKD & SKB)"]
     st.markdown(f"""
-    <div class="gold-banner">
-        <span style="background:#F59E0B; color:#0A192F; padding:4px 12px; border-radius:20px; font-size:12px; font-weight:800;">
-            👑 COMMAND CENTER MEMBER GOLD VIP — TINGKAT KESULITAN: HOTS & FR (FIELD REPORT)
+    <div class="hero-banner">
+        <span style="background:#FBBF24; color:#082F49; padding:3px 10px; border-radius:12px; font-weight:800; font-size:11px;">
+            {tier_name.upper()} • LEVEL SOAL: {spec['level_utama'].upper()}
         </span>
-        <h2 style="margin-top:10px; margin-bottom:4px;">Selamat Datang, {active_user['nama_lengkap']}</h2>
-        <p style="color:#FDE68A; font-size:0.9rem; margin:0;">
-            {spec_gold['deskripsi_akses']}
-        </p>
+        <h2 style="margin:8px 0 4px 0;">Selamat Datang, {active_user['nama_lengkap']}</h2>
+        <p style="margin:0; font-size:0.9rem; color:#E0F2FE;">{spec['deskripsi_akses']}</p>
     </div>
     """, unsafe_allow_html=True)
 
-    c_g1, c_g2 = st.columns(2)
-    with c_g1:
-        with st.container(border=True):
-            st.markdown("### 📘 Jalur 1: 10 Paket Try Out SKD HOTS & FR")
-            st.write("**110 Soal • Durasi 100 Menit** (TWK Bahasa Indonesia, TIU Induktif, TKP Anti Radikalisme) tingkat soal **HOTS & FR (Tinggi)**.")
-            pilih_to_gold_skd = st.selectbox("Pilih Paket SKD Gold (1–10):", [f"Try Out SKD Gold HOTS & FR #{i:02d} (110 Soal • 100 Menit)" for i in range(1, 11)])
-            if st.button("▶️ Jalankan Try Out SKD HOTS & FR", type="primary", use_container_width=True):
-                st.session_state.preset_cat_mode = "SKD (110 Soal • 100 Menit)"
-                st.session_state.preset_cat_level = "HOTS & FR"
-                st.session_state.active_menu = "8. Simulasi CAT Sistem BKN (Acak Random)"
-                st.rerun()
+    # Tampilkan kuota simulasi & tombol mulai cepat
+    q_cols = st.columns(3)
+    if spec["paket_skd_jumlah"] > 0:
+        with q_cols[0]:
+            with st.container(border=True):
+                st.markdown(f"#### 📘 Try Out SKD ({spec['paket_skd_jumlah']} Paket)")
+                st.write(f"**{spec['paket_skd_soal']} Soal • {spec['paket_skd_menit']} Menit**")
+                st.caption(f"Tingkat Soal: `{spec['level_utama']}`")
+                if st.button("🚀 Mulai Try Out SKD (110 Soal)", type="primary", use_container_width=True):
+                    st.session_state.preset_cat_mode = "SKD (110 Soal • 100 Menit)"
+                    st.session_state.preset_cat_level = spec["level_utama"]
+                    st.info("Silakan klik menu **Simulasi CAT Sistem BKN (Acak Random)** di sidebar kiri untuk langsung memulai!")
 
-    with c_g2:
-        with st.container(border=True):
-            st.markdown("### 🎯 Jalur 2: 5 Paket Try Out SKB HOTS & FR")
-            st.write("**100 Soal • Durasi 90 Menit** (Kompetensi Bidang Spesialis + Afirmasi KDKMP/KNMP) tingkat soal **HOTS & FR (Tinggi)**.")
-            pilih_to_gold_skb = st.selectbox("Pilih Paket SKB Gold (1–5):", [f"Try Out SKB Gold HOTS & FR #{i:02d} (100 Soal • 90 Menit)" for i in range(1, 6)])
-            if st.button("▶️ Jalankan Try Out SKB HOTS & FR", use_container_width=True):
-                st.session_state.preset_cat_mode = "SKB (100 Soal • 90 Menit)"
-                st.session_state.preset_cat_level = "HOTS & FR"
-                st.session_state.active_menu = "8. Simulasi CAT Sistem BKN (Acak Random)"
-                st.rerun()
+    if spec["paket_skb_jumlah"] > 0:
+        with q_cols[1]:
+            with st.container(border=True):
+                st.markdown(f"#### 📗 Try Out SKB ({spec['paket_skb_jumlah']} Paket)")
+                st.write(f"**{spec['paket_skb_soal']} Soal • {spec['paket_skb_menit']} Menit**")
+                st.caption(f"Tingkat Soal: `{spec['level_utama']}`")
+                if st.button("🚀 Mulai Try Out SKB (100 Soal)", type="primary", use_container_width=True):
+                    st.session_state.preset_cat_mode = "SKB (100 Soal • 90 Menit)"
+                    st.session_state.preset_cat_level = spec["level_utama"]
+                    st.info("Silakan klik menu **Simulasi CAT Sistem BKN (Acak Random)** di sidebar kiri untuk langsung memulai!")
 
-    if st.button("⚡ Simulasi Kilat Gold (10 Soal HOTS & FR • Durasi 10 Menit)", use_container_width=True):
-        st.session_state.preset_cat_mode = "Simulasi Kilat (10 Soal • 10 Menit)"
-        st.session_state.preset_cat_level = "HOTS & FR"
-        st.session_state.active_menu = "8. Simulasi CAT Sistem BKN (Acak Random)"
-        st.rerun()
+    with q_cols[2]:
+        with st.container(border=True):
+            st.markdown("#### ⚡ Simulasi Kilat CAT")
+            st.write("**10 Soal • 10 Menit**")
+            st.caption("Kalibrasi cepat TWK, TIU, TKP")
+            if st.button("⏱️ Mulai Simulasi 10 Soal", use_container_width=True):
+                st.session_state.preset_cat_mode = "Simulasi Kilat (10 Soal • 10 Menit)"
+                st.session_state.preset_cat_level = spec["level_utama"]
+                st.info("Silakan klik menu **Simulasi CAT Sistem BKN (Acak Random)** di sidebar kiri!")
+
+    # Evaluator Nilai SKD 2024 vs 2026 & Afirmasi SKB
+    st.divider()
+    c_eval1, c_eval2 = st.columns(2)
+    with c_eval1:
+        with st.container(border=True):
+            st.markdown("#### 📊 Evaluator Ketentuan SKD TA 2024 vs 2026 (Diktum F.6)")
+            skor24 = active_user.get("skor_skd_2024", 0)
+            st.write(f"Skor SKD TA 2024 Tersimpan: **{skor24} poin**")
+            if skor24 >= 311:
+                st.success("✅ Memenuhi ambang batas kumulatif minimal (311). Anda dapat memilih menggunakan nilai SKD 2024 atau mengikuti tes SKD 2026.")
+            else:
+                st.info("ℹ️ Belum ada skor SKD 2024 yang memenuhi syarat. Disarankan mengikuti seleksi SKD TA 2026.")
+
+    with c_eval2:
+        with st.container(border=True):
+            st.markdown("#### 🏅 Kalkulator Afirmasi SKB KDKMP / KNMP (Diktum G.6)")
+            tpk_now = active_user.get("nilai_tpk_kdkmp", 0)
+            st.write(f"Formasi: **{active_user.get('jenis_formasi', 'Umum')}** | Nilai TPK: **{tpk_now}**")
+            if active_user.get("jenis_formasi") == "KDKMP / KNMP" and tpk_now >= 120:
+                st.success("✅ Berhak mendapat tambahan afirmasi **+10% dari nilai maksimal SKB** (+50 poin pada skala 500).")
+            else:
+                st.caption("Tambahan +10% berlaku bagi pelamar SDM KDKMP / KNMP dengan nilai Tes Potensi Kognitif (TPK) >= 120.")
+
+    # Riwayat Ujian CAT Member dari Database
+    st.divider()
+    st.subheader("📜 Riwayat Hasil Simulasi CAT Anda (Tersimpan Permanen di Database)")
+    conn = get_connection()
+    df_hist = pd.read_sql_query(
+        "SELECT id, jenis_ujian, skor_twk, skor_tiu, skor_tkp, skor_skb_akhir, status_pg, rekomendasi_ringkas, waktu_selesai FROM exam_sessions WHERE user_nik = ? ORDER BY id DESC",
+        conn, params=(active_user["nik"],)
+    )
+    conn.close()
+    if df_hist.empty:
+        st.info("Belum ada riwayat ujian CAT. Silakan mulai simulasi pertama Anda!")
+    else:
+        st.dataframe(df_hist, use_container_width=True, hide_index=True)
 
 # ==============================================================================
-# 7. UI MEMBER OPERATOR & ADMIN (BANK SOAL, MEMBER, PAKET, BERITA & PENGUMUMAN)
+# 7. PANEL ADMIN & OPERATOR (BANK SOAL, MEMBER, PAKET, BERITA/PENGUMUMAN)
 # ==============================================================================
-elif selected_role.startswith("7."):
-    st.title("🛡️ Panel Admin & Operator Terpadu")
-    st.caption("Kelola Bank Soal CAT (Import/Export Excel & CSV, Filter, Edit, Ceklis Massal), Akun Member & Admin, Paket Try Out, serta Berita & Pengumuman. Seluruh perubahan langsung tersimpan permanen di database.")
+elif selected_role == "Panel Admin & Operator":
+    st.title("🛡️ Panel Kendali Admin & Member Operator")
+    st.caption(f"Operator Aktif: **{active_user['nama_lengkap']}** ({active_user['email']}) • Seluruh perubahan tersimpan otomatis ke database.")
 
-    tab_soal, tab_member, tab_paket_op, tab_berita_op = st.tabs([
-        "📚 Manajemen Bank Soal CAT",
+    tab_soal_op, tab_member_op, tab_paket_op, tab_berita_op = st.tabs([
+        "📚 Bank Soal (Excel/CSV & CRUD)",
         "👥 Manajemen Member & Admin",
-        "📦 Manajemen Paket Try Out",
-        "📰 Berita & Pengumuman"
+        "📦 Pengaturan Paket Try Out",
+        "📢 Berita & Pengumuman"
     ])
 
-    with tab_soal:
-        st.subheader("1. Unduh Template & Unggah Soal Massal (Excel / CSV)")
-        col_t1, col_t2 = st.columns([1, 2])
+    # --- TAB 1: BANK SOAL ---
+    with tab_soal_op:
+        st.subheader("Template & Unggah Massal Bank Soal (Excel / CSV)")
+        dl1, dl2, up_col = st.columns([1, 1, 2])
+        if os.path.exists("templates/Template_Soal_CPNS_2026.xlsx"):
+            with open("templates/Template_Soal_CPNS_2026.xlsx", "rb") as fx:
+                dl1.download_button("📥 Unduh Template Excel (.xlsx)", fx, file_name="Template_Soal_CPNS_2026.xlsx", use_container_width=True)
+        if os.path.exists("templates/Template_Soal_CPNS_2026.csv"):
+            with open("templates/Template_Soal_CPNS_2026.csv", "rb") as fc:
+                dl2.download_button("📥 Unduh Template CSV (.csv)", fc, file_name="Template_Soal_CPNS_2026.csv", use_container_width=True)
 
-        with col_t1:
-            conn = get_connection()
-            df_export = pd.read_sql_query("""
-                SELECT kode_soal, jenis_tes, sub_materi, difficulty_level, pertanyaan,
-                       opsi_a, opsi_b, opsi_c, opsi_d, opsi_e,
-                       bobot_a, bobot_b, bobot_c, bobot_d, bobot_e, pembahasan
-                FROM questions
-            """, conn)
-            conn.close()
-
-            csv_buffer = df_export.head(3).to_csv(index=False).encode("utf-8")
-            st.download_button(
-                label="⬇️ Unduh Template CSV (.csv)",
-                data=csv_buffer,
-                file_name="Template_Soal_CPNS_2026.csv",
-                mime="text/csv",
-                use_container_width=True
-            )
-
-            excel_buffer = io.BytesIO()
-            with pd.ExcelWriter(excel_buffer, engine="openpyxl") as writer:
-                df_export.head(3).to_excel(writer, index=False, sheet_name="BankSoal2026")
-            st.download_button(
-                label="⬇️ Unduh Template Excel (.xlsx)",
-                data=excel_buffer.getvalue(),
-                file_name="Template_Soal_CPNS_2026.xlsx",
-                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                use_container_width=True
-            )
-
-        with col_t2:
-            uploaded_file = st.file_uploader(
-                "Unggah File Bank Soal (.xlsx atau .csv):",
-                type=["xlsx", "csv"],
-                key="upload_soal_file"
-            )
-            if uploaded_file is not None:
+        uploaded_file = up_col.file_uploader("Unggah File Soal (.xlsx atau .csv):", type=["xlsx", "csv"])
+        if uploaded_file is not None:
+            if st.button("🚀 Proses & Simpan Soal ke Database", type="primary"):
                 try:
-                    df_up = pd.read_csv(uploaded_file) if uploaded_file.name.endswith(".csv") else pd.read_excel(uploaded_file)
-                    st.dataframe(df_up.head(5), use_container_width=True)
-                    if st.button("💾 Proses & Simpan Semua Soal ke Database", type="primary"):
-                        conn = get_connection()
-                        cur = conn.cursor()
-                        now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-                        inserted = 0
-                        for _, row in df_up.iterrows():
-                            cur.execute("""
-                                INSERT OR REPLACE INTO questions (
-                                    kode_soal, jenis_tes, sub_materi, difficulty_level, pertanyaan,
-                                    opsi_a, opsi_b, opsi_c, opsi_d, opsi_e,
-                                    bobot_a, bobot_b, bobot_c, bobot_d, bobot_e, pembahasan, created_at
-                                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                            """, (
-                                str(row["kode_soal"]), str(row["jenis_tes"]), str(row["sub_materi"]),
-                                str(row["difficulty_level"]), str(row["pertanyaan"]),
-                                str(row["opsi_a"]), str(row["opsi_b"]), str(row["opsi_c"]),
-                                str(row["opsi_d"]), str(row["opsi_e"]),
-                                int(row["bobot_a"]), int(row["bobot_b"]), int(row["bobot_c"]),
-                                int(row["bobot_d"]), int(row["bobot_e"]), str(row["pembahasan"]), now
-                            ))
-                            inserted += 1
-                        conn.commit()
-                        conn.close()
-                        log_activity(active_user["email"], "UPLOAD_BANK_SOAL", f"Mengunggah {inserted} soal dari file {uploaded_file.name}")
-                        st.success(f"✅ Berhasil mengimpor {inserted} butir soal ke database!")
-                        st.rerun()
+                    df_up = pd.read_excel(uploaded_file) if uploaded_file.name.endswith(".xlsx") else pd.read_csv(uploaded_file)
+                    conn = get_connection()
+                    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                    inserted = 0
+                    for _, r in df_up.iterrows():
+                        conn.execute("""
+                            INSERT OR REPLACE INTO questions (
+                                kode_soal, jenis_tes, sub_materi, difficulty_level, pertanyaan,
+                                opsi_a, opsi_b, opsi_c, opsi_d, opsi_e,
+                                bobot_a, bobot_b, bobot_c, bobot_d, bobot_e,
+                                pembahasan, status_soal, created_by, created_at
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Terbit', ?, ?)
+                        """, (
+                            str(r["kode_soal"]), str(r["jenis_tes"]), str(r["sub_materi"]), str(r["difficulty_level"]),
+                            str(r["pertanyaan"]), str(r["opsi_a"]), str(r["opsi_b"]), str(r["opsi_c"]),
+                            str(r["opsi_d"]), str(r["opsi_e"]), int(r["bobot_a"]), int(r["bobot_b"]),
+                            int(r["bobot_c"]), int(r["bobot_d"]), int(r["bobot_e"]), str(r["pembahasan"]),
+                            active_user["email"], now
+                        ))
+                        inserted += 1
+                    conn.commit()
+                    conn.close()
+                    log_activity(active_user["email"], "IMPORT_SOAL", f"Mengunggah {inserted} soal dari {uploaded_file.name}")
+                    st.success(f"✅ Berhasil menyimpan {inserted} butir soal ke database!")
+                    st.rerun()
                 except Exception as e:
                     st.error(f"Gagal memproses file: {e}")
 
         st.divider()
-        st.subheader("2. Tabel Bank Soal (Filter, Pencarian, Edit, Ceklis & Hapus)")
-
-        f1, f2, f3 = st.columns([1, 1, 2])
-        filter_tes = f1.selectbox("Filter Jenis Tes:", ["Semua", "TWK", "TIU", "TKP", "SKB"])
-        filter_diff = f2.selectbox("Filter Tingkat Kesulitan:", ["Semua", "Basic / Standard", "Intermediate", "HOTS & FR"])
-        search_soal = f3.text_input("🔍 Cari Kode Soal / Sub-Materi / Redaksi Pertanyaan:", placeholder="Ketik kata kunci...")
-
         conn = get_connection()
-        df_soal = pd.read_sql_query("SELECT * FROM questions ORDER BY id DESC", conn)
+        df_q = pd.read_sql_query("SELECT id, kode_soal, jenis_tes, sub_materi, difficulty_level, pertanyaan, status_soal FROM questions ORDER BY id DESC", conn)
         conn.close()
 
-        if filter_tes != "Semua":
-            df_soal = df_soal[df_soal["jenis_tes"] == filter_tes]
-        if filter_diff != "Semua":
-            df_soal = df_soal[df_soal["difficulty_level"] == filter_diff]
-        if search_soal.strip():
-            q_low = search_soal.lower()
-            df_soal = df_soal[
-                df_soal["kode_soal"].str.lower().str.contains(q_low) |
-                df_soal["sub_materi"].str.lower().str.contains(q_low) |
-                df_soal["pertanyaan"].str.lower().str.contains(q_low)
+        qf1, qf2, qf3 = st.columns([1, 1.2, 1.8])
+        flt_tes = qf1.selectbox("Filter Jenis Tes:", ["Semua", "TWK", "TIU", "TKP", "SKB"])
+        flt_lvl = qf2.selectbox("Filter Tingkat Kesulitan:", ["Semua", "Basic / Standard", "Intermediate", "HOTS & FR"])
+        src_q = qf3.text_input("🔎 Cari Kode / Sub-Materi / Teks Soal:", placeholder="Ketik kata kunci soal...")
+
+        if flt_tes != "Semua":
+            df_q = df_q[df_q["jenis_tes"] == flt_tes]
+        if flt_lvl != "Semua":
+            df_q = df_q[df_q["difficulty_level"] == flt_lvl]
+        if src_q.strip():
+            s_low = src_q.lower()
+            df_q = df_q[
+                df_q["kode_soal"].str.lower().str.contains(s_low) |
+                df_q["sub_materi"].str.lower().str.contains(s_low) |
+                df_q["pertanyaan"].str.lower().str.contains(s_low)
             ]
 
-        ceklis_all_soal = st.checkbox("☑️ Ceklis ALL (Pilih Semua Soal Tampil)", key="check_all_soal")
-        df_soal_view = df_soal[["id", "kode_soal", "jenis_tes", "sub_materi", "difficulty_level", "pertanyaan"]].copy()
-        df_soal_view.insert(0, "Pilih", ceklis_all_soal)
-
-        edited_soal_df = st.data_editor(
-            df_soal_view,
+        ceklis_all_q = st.checkbox("☑️ Ceklis ALL Bank Soal", key="check_all_q")
+        df_q.insert(0, "Pilih", ceklis_all_q)
+        ed_q = st.data_editor(
+            df_q,
             use_container_width=True,
             hide_index=True,
             column_config={
                 "Pilih": st.column_config.CheckboxColumn("Pilih", default=False),
                 "id": st.column_config.NumberColumn("ID", disabled=True),
-                "kode_soal": st.column_config.TextColumn("Kode Soal"),
-                "jenis_tes": st.column_config.SelectboxColumn("Jenis Tes", options=["TWK", "TIU", "TKP", "SKB"]),
-                "difficulty_level": st.column_config.SelectboxColumn("Tingkatan", options=["Basic / Standard", "Intermediate", "HOTS & FR"]),
+                "difficulty_level": st.column_config.SelectboxColumn("Level", options=["Basic / Standard", "Intermediate", "HOTS & FR"]),
+                "status_soal": st.column_config.SelectboxColumn("Status", options=["Terbit", "Draft"]),
             },
             key="editor_bank_soal"
         )
-
-        b_col1, b_col2, _ = st.columns([1.2, 1.2, 2])
-        if b_col1.button("✏️ Simpan Perubahan Edit Tabel", use_container_width=True):
+        qb1, qb2, _ = st.columns([1.2, 1.2, 2])
+        if qb1.button("✏️ Simpan Edit Bank Soal", use_container_width=True):
             conn = get_connection()
-            cur = conn.cursor()
-            for _, r in edited_soal_df.iterrows():
-                cur.execute("""
-                    UPDATE questions
-                    SET kode_soal = ?, jenis_tes = ?, sub_materi = ?, difficulty_level = ?, pertanyaan = ?
-                    WHERE id = ?
-                """, (r["kode_soal"], r["jenis_tes"], r["sub_materi"], r["difficulty_level"], r["pertanyaan"], int(r["id"])))
+            for _, r in ed_q.iterrows():
+                conn.execute(
+                    "UPDATE questions SET sub_materi=?, difficulty_level=?, pertanyaan=?, status_soal=? WHERE id=?",
+                    (r["sub_materi"], r["difficulty_level"], r["pertanyaan"], r["status_soal"], int(r["id"]))
+                )
             conn.commit()
             conn.close()
-            log_activity(active_user["email"], "EDIT_BANK_SOAL", "Memperbarui data butir soal via tabel operator")
-            st.success("✅ Perubahan pada tabel bank soal berhasil disimpan permanen!")
+            log_activity(active_user["email"], "EDIT_SOAL", "Memperbarui data bank soal via tabel")
+            st.success("✅ Perubahan bank soal tersimpan ke database!")
             st.rerun()
-
-        selected_soal_ids = edited_soal_df[edited_soal_df["Pilih"] == True]["id"].tolist()
-        if b_col2.button(f"🗑️ Hapus Soal Terpilih ({len(selected_soal_ids)})", type="primary", use_container_width=True, disabled=len(selected_soal_ids) == 0):
+        sel_q_ids = ed_q[ed_q["Pilih"] == True]["id"].tolist()
+        if qb2.button(f"🗑️ Hapus Soal Terpilih ({len(sel_q_ids)})", type="primary", use_container_width=True, disabled=len(sel_q_ids) == 0):
             conn = get_connection()
-            cur = conn.cursor()
-            cur.executemany("DELETE FROM questions WHERE id = ?", [(int(i),) for i in selected_soal_ids])
+            conn.executemany("DELETE FROM questions WHERE id=?", [(int(i),) for i in sel_q_ids])
             conn.commit()
             conn.close()
-            log_activity(active_user["email"], "HAPUS_BANK_SOAL", f"Menghapus {len(selected_soal_ids)} butir soal")
-            st.warning(f"🗑️ {len(selected_soal_ids)} butir soal berhasil dihapus dari database.")
+            log_activity(active_user["email"], "HAPUS_SOAL", f"Menghapus {len(sel_q_ids)} butir soal")
+            st.warning(f"🗑️ {len(sel_q_ids)} soal berhasil dihapus.")
             st.rerun()
 
-    with tab_member:
-        st.subheader("Tabel Manajemen Member (Filter, Pencarian, Edit, Ceklis & Hapus)")
-        mf1, mf2, mf3 = st.columns([1, 1, 2])
-        filter_role = mf1.selectbox("Filter Role / Paket:", ["Semua", "Member Gratis", "Member Premium SKD", "Member Premium SKB", "Member Gold (SKD & SKB)", "Member Operator", "Admin Utama"])
-        filter_status = mf2.selectbox("Filter Status:", ["Semua", "Aktif", "Nonaktif"])
-        search_member = mf3.text_input("🔍 Cari NIK / Nama Lengkap / Email Member:", placeholder="Ketik NIK atau nama...")
-
+    # --- TAB 2: MANAJEMEN MEMBER ---
+    with tab_member_op:
+        st.subheader("Manajemen Data Member, Operator & Admin Utama")
         conn = get_connection()
-        df_members = pd.read_sql_query("SELECT * FROM users ORDER BY id DESC", conn)
+        df_m = pd.read_sql_query("SELECT id, nik, nama_lengkap, email, role_tier, jenis_formasi, status_akun FROM users ORDER BY id DESC", conn)
         conn.close()
 
-        if filter_role != "Semua":
-            df_members = df_members[df_members["role_tier"] == filter_role]
-        if filter_status != "Semua":
-            df_members = df_members[df_members["status_akun"] == filter_status]
-        if search_member.strip():
-            m_low = search_member.lower()
-            df_members = df_members[
-                df_members["nik"].str.lower().str.contains(m_low) |
-                df_members["nama_lengkap"].str.lower().str.contains(m_low) |
-                df_members["email"].str.lower().str.contains(m_low)
+        mf1, mf2, mf3 = st.columns([1.2, 1, 1.8])
+        flt_m_role = mf1.selectbox("Filter Role Member:", ["Semua", "Member Gratis", "Member Premium SKD", "Member Premium SKB", "Member Gold (SKD & SKB)", "Member Operator", "Admin Utama"])
+        flt_m_stat = mf2.selectbox("Filter Status Akun:", ["Semua", "Aktif", "Nonaktif"])
+        src_m = mf3.text_input("🔎 Cari Nama / Email / ID Peserta:", placeholder="Ketik nama atau email member...")
+
+        if flt_m_role != "Semua":
+            df_m = df_m[df_m["role_tier"] == flt_m_role]
+        if flt_m_stat != "Semua":
+            df_m = df_m[df_m["status_akun"] == flt_m_stat]
+        if src_m.strip():
+            m_low = src_m.lower()
+            df_m = df_m[
+                df_m["nama_lengkap"].str.lower().str.contains(m_low) |
+                df_m["email"].str.lower().str.contains(m_low) |
+                df_m["nik"].str.lower().str.contains(m_low)
             ]
 
-        ceklis_all_member = st.checkbox("☑️ Ceklis ALL (Pilih Semua Member Tampil)", key="check_all_member")
-        df_member_view = df_members[["id", "nik", "nama_lengkap", "email", "role_tier", "mode_disabilitas", "jenis_formasi", "status_akun"]].copy()
-        df_member_view.insert(0, "Pilih", ceklis_all_member)
-
-        edited_member_df = st.data_editor(
-            df_member_view,
+        ceklis_all_m = st.checkbox("☑️ Ceklis ALL Member", key="check_all_m")
+        df_m.insert(0, "Pilih", ceklis_all_m)
+        ed_m = st.data_editor(
+            df_m,
             use_container_width=True,
             hide_index=True,
             column_config={
                 "Pilih": st.column_config.CheckboxColumn("Pilih", default=False),
                 "id": st.column_config.NumberColumn("ID", disabled=True),
-                "role_tier": st.column_config.SelectboxColumn(
-                    "Paket / Role Akun",
-                    options=["Member Gratis", "Member Premium SKD", "Member Premium SKB", "Member Gold (SKD & SKB)", "Member Operator", "Admin Utama"]
-                ),
-                "mode_disabilitas": st.column_config.SelectboxColumn(
-                    "Mode Durasi CAT",
-                    options=["Umum (100 Menit)", "Disabilitas Sensorik Netra (130 Menit)"]
-                ),
+                "nik": st.column_config.TextColumn("ID Peserta", disabled=True),
+                "role_tier": st.column_config.SelectboxColumn("Role Tier", options=["Member Gratis", "Member Premium SKD", "Member Premium SKB", "Member Gold (SKD & SKB)", "Member Operator", "Admin Utama"]),
                 "status_akun": st.column_config.SelectboxColumn("Status", options=["Aktif", "Nonaktif"]),
             },
-            key="editor_member"
+            key="editor_member_op"
         )
-
-        m_btn1, m_btn2, _ = st.columns([1.2, 1.2, 2])
-        if m_btn1.button("✏️ Simpan Perubahan Edit Member", use_container_width=True):
+        mb1, mb2, _ = st.columns([1.2, 1.2, 2])
+        if mb1.button("✏️ Simpan Edit Member", use_container_width=True):
             conn = get_connection()
-            cur = conn.cursor()
-            for _, r in edited_member_df.iterrows():
-                cur.execute("""
-                    UPDATE users
-                    SET nama_lengkap = ?, role_tier = ?, mode_disabilitas = ?, jenis_formasi = ?, status_akun = ?
-                    WHERE id = ?
-                """, (r["nama_lengkap"], r["role_tier"], r["mode_disabilitas"], r["jenis_formasi"], r["status_akun"], int(r["id"])))
+            for _, r in ed_m.iterrows():
+                conn.execute(
+                    "UPDATE users SET nama_lengkap=?, role_tier=?, status_akun=? WHERE id=?",
+                    (r["nama_lengkap"], r["role_tier"], r["status_akun"], int(r["id"]))
+                )
             conn.commit()
             conn.close()
-            log_activity(active_user["email"], "EDIT_MEMBER", "Memperbarui data/paket member via tabel operator")
-            st.success("✅ Data member berhasil diperbarui permanen!")
+            log_activity(active_user["email"], "EDIT_MEMBER", "Memperbarui data role/status member")
+            st.success("✅ Perubahan data member tersimpan permanen!")
             st.rerun()
-
-        selected_member_ids = edited_member_df[edited_member_df["Pilih"] == True]["id"].tolist()
-        if m_btn2.button(f"🗑️ Hapus Member Terpilih ({len(selected_member_ids)})", type="primary", use_container_width=True, disabled=len(selected_member_ids) == 0):
+        sel_m_ids = ed_m[ed_m["Pilih"] == True]["id"].tolist()
+        if mb2.button(f"🗑️ Hapus Member Terpilih ({len(sel_m_ids)})", type="primary", use_container_width=True, disabled=len(sel_m_ids) == 0):
             conn = get_connection()
-            cur = conn.cursor()
-            cur.executemany("DELETE FROM users WHERE id = ?", [(int(i),) for i in selected_member_ids])
+            conn.executemany("DELETE FROM users WHERE id=? AND email != 'idihermansyah677@gmail.com'", [(int(i),) for i in sel_m_ids])
             conn.commit()
             conn.close()
-            log_activity(active_user["email"], "HAPUS_MEMBER", f"Menghapus {len(selected_member_ids)} akun member")
-            st.warning(f"🗑️ {len(selected_member_ids)} akun member berhasil dihapus dari database.")
+            log_activity(active_user["email"], "HAPUS_MEMBER", f"Menghapus {len(sel_m_ids)} akun member")
+            st.warning(f"🗑️ {len(sel_m_ids)} member terpilih berhasil dihapus (Akun Admin Utama dilindungi).")
             st.rerun()
 
+    # --- TAB 3: PENGATURAN PAKET ---
     with tab_paket_op:
-        st.subheader("Manajemen Paket Try Out & Bundling (Tersimpan Permanen ke DB)")
+        st.subheader("Input & Pengaturan Paket Try Out (Tersimpan Permanen ke DB)")
         with st.form("form_tambah_paket"):
             p1, p2, p3 = st.columns(3)
-            p_kode = p1.text_input("Kode Paket*:", placeholder="Contoh: PKT-SKD-2026-02")
-            p_nama = p2.text_input("Nama Paket Try Out*:", placeholder="Contoh: Try Out Akbar SKD #20")
-            p_tier = p3.selectbox("Akses Role Tier*:", ["Member Gratis", "Member Premium SKD", "Member Premium SKB", "Member Gold (SKD & SKB)"])
+            p_kode = p1.text_input("Kode Paket*:", placeholder="Contoh: PKT-GOLD-2026B")
+            p_nama = p2.text_input("Nama Paket*:", placeholder="Contoh: Paket Intensif SKD & SKB Batch 2")
+            p_tier = p3.selectbox("Role Tier Akses*:", ["Member Gratis", "Member Premium SKD", "Member Premium SKB", "Member Gold (SKD & SKB)"])
             p4, p5, p6 = st.columns(3)
             p_kat = p4.selectbox("Kategori Ujian:", ["SKD", "SKB_80", "SKB_100", "BUNDLING_GOLD"])
-            p_jml = p5.number_input("Jumlah Soal:", min_value=10, max_value=200, value=110)
-            p_harga = p6.number_input("Harga Paket (Rp):", min_value=0, max_value=5000000, value=99000, step=5000)
-            p_desc = st.text_area("Deskripsi Singkat Paket:", placeholder="Jelaskan keunggulan paket try out ini...")
-            if st.form_submit_button("💾 Simpan Paket Baru ke Database", type="primary"):
+            p_soal = p5.number_input("Jumlah Soal:", min_value=10, max_value=110, value=110)
+            p_dur = p6.number_input("Durasi (Menit):", min_value=10, max_value=130, value=100)
+            p_harga = st.number_input("Harga Paket (Rp):", min_value=0, value=149000, step=5000)
+            p_desk = st.text_input("Deskripsi Singkat Paket*:", placeholder="Keterangan fasilitas & kuota try out...")
+            if st.form_submit_button("➕ Simpan Paket Baru ke Database", type="primary"):
                 if p_kode.strip() and p_nama.strip():
                     conn = get_connection()
                     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-                    dur_default = 90 if "SKB" in p_kat else 100
                     conn.execute("""
                         INSERT OR REPLACE INTO packages (
-                            kode_paket, nama_paket, kategori_ujian, akses_tier,
-                            jumlah_soal, durasi_menit, harga_rp, deskripsi, status_paket, created_at
+                            kode_paket, nama_paket, kategori_ujian, akses_tier, jumlah_soal,
+                            durasi_menit, harga_rp, deskripsi_singkat, status_paket, created_at
                         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Aktif', ?)
-                    """, (p_kode.strip(), p_nama.strip(), p_kat, p_tier, int(p_jml), dur_default, int(p_harga), p_desc.strip(), now))
+                    """, (p_kode.strip(), p_nama.strip(), p_kat, p_tier, int(p_soal), int(p_dur), int(p_harga), p_desk.strip() or p_nama.strip(), now))
                     conn.commit()
                     conn.close()
-                    log_activity(active_user["email"], "TAMBAH_PAKET", f"Menyimpan paket {p_kode} ({p_nama})")
-                    st.success(f"✅ Paket '{p_nama}' berhasil disimpan ke database!")
+                    log_activity(active_user["email"], "TAMBAH_PAKET", f"Menambah paket {p_kode} ({p_nama})")
+                    st.success("✅ Paket baru berhasil disimpan dan tampil di Portal Umum!")
                     st.rerun()
                 else:
                     st.error("Kode Paket dan Nama Paket wajib diisi.")
-
-        conn = get_connection()
-        df_pkt_op = pd.read_sql_query("SELECT id, kode_paket, nama_paket, kategori_ujian, akses_tier, jumlah_soal, harga_rp, status_paket FROM packages ORDER BY id DESC", conn)
-        conn.close()
-        ceklis_all_pkt = st.checkbox("☑️ Ceklis ALL Paket", key="check_all_pkt")
-        df_pkt_op.insert(0, "Pilih", ceklis_all_pkt)
-        ed_pkt = st.data_editor(
-            df_pkt_op,
-            use_container_width=True,
-            hide_index=True,
-            column_config={
-                "Pilih": st.column_config.CheckboxColumn("Pilih", default=False),
-                "id": st.column_config.NumberColumn("ID", disabled=True),
-                "status_paket": st.column_config.SelectboxColumn("Status", options=["Aktif", "Nonaktif"]),
-            },
-            key="editor_paket_op"
-        )
-        pk_b1, pk_b2, _ = st.columns([1.2, 1.2, 2])
-        if pk_b1.button("✏️ Simpan Edit Paket", use_container_width=True):
-            conn = get_connection()
-            for _, r in ed_pkt.iterrows():
-                conn.execute("UPDATE packages SET nama_paket=?, harga_rp=?, status_paket=? WHERE id=?", (r["nama_paket"], int(r["harga_rp"]), r["status_paket"], int(r["id"])))
-            conn.commit()
-            conn.close()
-            st.success("✅ Perubahan paket tersimpan permanen!")
-            st.rerun()
-        sel_pkt_ids = ed_pkt[ed_pkt["Pilih"] == True]["id"].tolist()
-        if pk_b2.button(f"🗑️ Hapus Paket Terpilih ({len(sel_pkt_ids)})", type="primary", use_container_width=True, disabled=len(sel_pkt_ids) == 0):
-            conn = get_connection()
-            conn.executemany("DELETE FROM packages WHERE id=?", [(int(i),) for i in sel_pkt_ids])
-            conn.commit()
-            conn.close()
-            st.warning(f"🗑️ {len(sel_pkt_ids)} paket berhasil dihapus.")
-            st.rerun()
-
-    with tab_berita_op:
-        st.subheader("Manajemen Berita & Pengumuman Resmi (Tersimpan Permanen ke DB)")
-        with st.form("form_tambah_berita"):
-            n1, n2, n3 = st.columns([1, 2, 1])
-            n_jenis = n1.selectbox("Jenis Konten:", ["Pengumuman", "Berita"])
-            n_judul = n2.text_input("Judul Berita / Pengumuman*:", placeholder="Contoh: Pengumuman Jadwal Try Out Nasional SKD 2026")
-            n_prio = n3.selectbox("Prioritas Tampil:", ["Penting", "Normal"])
-            n_ringkas = st.text_input("Ringkasan Singkat*:", placeholder="Ringkasan 1 kalimat untuk banner pengumuman...")
-            n_isi = st.text_area("Isi Lengkap Berita / Pengumuman*:", placeholder="Tuliskan informasi lengkap untuk peserta...")
-            if st.form_submit_button("📢 Terbitkan & Simpan ke Database", type="primary"):
-                if n_judul.strip() and n_isi.strip():
-                    conn = get_connection()
-                    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-                    conn.execute("""
-                        INSERT INTO news_announcements (
-                            jenis_konten, judul, ringkasan, isi_lengkap, prioritas, penulis_email, status_tayang, created_at
-                        ) VALUES (?, ?, ?, ?, ?, ?, 'Terbit', ?)
-                    """, (n_jenis, n_judul.strip(), n_ringkas.strip() or n_judul.strip(), n_isi.strip(), n_prio, active_user["email"], now))
-                    conn.commit()
-                    conn.close()
-                    log_activity(active_user["email"], "TERBIT_BERITA", f"Menerbitkan {n_jenis}: {n_judul}")
-                    st.success(f"✅ {n_jenis} berhasil diterbitkan dan langsung tampil di UI Umum!")
-                    st.rerun()
-                else:
-                    st.error("Judul dan Isi Lengkap wajib diisi.")
 
         conn = get_connection()
         df_news_op = pd.read_sql_query("SELECT id, jenis_konten, judul, prioritas, status_tayang, penulis_email, created_at FROM news_announcements ORDER BY id DESC", conn)
@@ -869,7 +620,9 @@ elif selected_role.startswith("7."):
 # ==============================================================================
 # 8. SIMULASI CAT SISTEM BKN (SOAL & OPSI ACAK RANDOM ANTI-KERJA SAMA)
 # ==============================================================================
-elif selected_role.startswith("8."):
+elif selected_role in ("Simulasi CAT Sistem BKN (Acak Random)", "Simulasi CAT Sistem BKN (Uji Coba)"):
+    peserta_nama = active_user["nama_lengkap"].upper() if active_user else "PESERTA UJI COBA TAMU"
+    peserta_nik = active_user["nik"] if active_user else "GUEST-TRIAL"
     st.markdown(f"""
     <div class="bkn-header">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap;">
@@ -878,7 +631,7 @@ elif selected_role.startswith("8."):
                     COMPUTER ASSISTED TEST (CAT) — STANDAR BKN 2026
                 </span>
                 <h3 style="margin:6px 0 2px 0;">Simulasi Ujian CAT Anti-Kerja Sama (Soal & Opsi Diacak Otomatis)</h3>
-                <span style="font-size:12px; color:#BAE6FD;">Peserta Aktif: <b>{active_user['nama_lengkap'].upper()}</b> (NIK: {active_user['nik']})</span>
+                <span style="font-size:12px; color:#BAE6FD;">Peserta Aktif: <b>{peserta_nama}</b> (NIK: {peserta_nik})</span>
             </div>
         </div>
     </div>
@@ -906,7 +659,7 @@ elif selected_role.startswith("8."):
         LEVELS_CAT_LIST,
         index=LEVELS_CAT_LIST.index(preset_lvl) if preset_lvl in LEVELS_CAT_LIST else 0
     )
-    default_dis_idx = 1 if "130" in active_user.get("mode_disabilitas", "") else 0
+    default_dis_idx = 1 if (active_user and "130" in active_user.get("mode_disabilitas", "")) else 0
     mode_waktu = c_top1.selectbox(
         "Mode Peserta (Diktum F.2 & G.3):",
         ["Reguler (100m SKD / 90m SKB / 10m Mini)", "Disabilitas Sensorik Netra (130m SKD / 120m SKB)"],
@@ -993,15 +746,21 @@ elif selected_role.startswith("8."):
             save_tkp = res["proj_tkp"] if res["is_sample_mode"] else res["tkp"]
 
             if "saved_cat_session_id" not in st.session_state:
-                st.session_state.saved_cat_session_id = simpan_riwayat_ujian(
-                    active_user["nik"], skema_ujian_cat,
-                    twk=save_twk, tiu=save_tiu, tkp=save_tkp,
-                    status_pg=res["status_pg"],
-                    rekomendasi_ringkas=res["ringkasan_rekomendasi"],
-                    detail_jawaban=res["detail_jawaban"]
-                )
+                if active_user:
+                    st.session_state.saved_cat_session_id = simpan_riwayat_ujian(
+                        active_user["nik"], skema_ujian_cat,
+                        twk=save_twk, tiu=save_tiu, tkp=save_tkp,
+                        status_pg=res["status_pg"],
+                        rekomendasi_ringkas=res["ringkasan_rekomendasi"],
+                        detail_jawaban=res["detail_jawaban"]
+                    )
+                else:
+                    st.session_state.saved_cat_session_id = "TRIAL-TAMU"
             sid = st.session_state.saved_cat_session_id
-            st.success(f"🎉 **{skema_ujian_cat.upper()} SELESAI & TERSIMPAN PERMANEN KE DB (Sesi #{sid} • {res['status_pg']})!**")
+            if active_user:
+                st.success(f"🎉 **{skema_ujian_cat.upper()} SELESAI & TERSIMPAN PERMANEN KE DB (Sesi #{sid} • {res['status_pg']})!**")
+            else:
+                st.info(f"ℹ️ **{skema_ujian_cat.upper()} SELESAI (Mode Uji Coba Tamu • {res['status_pg']})!** Login/Daftar akun agar riwayat hasil ujian tersimpan permanen.")
 
             if res["is_sample_mode"]:
                 st.info(f"ℹ️ **Mode Kalibrasi ({total_q} Butir Soal):** Menampilkan skor mentah sekaligus proyeksi skala penuh 110 soal (550 poin) sesuai KepmenPANRB 674/2026.")
@@ -1013,20 +772,26 @@ elif selected_role.startswith("8."):
             r4.metric("TKP (PG: 166)", f"{save_tkp} / 225", f"Mentah: {res['tkp']}")
             diag_data = res
         else:
-            is_afirmasi = (active_user.get("jenis_formasi") == "KDKMP / KNMP")
-            tpk_val = int(active_user.get("nilai_tpk_kdkmp", 0))
+            is_afirmasi = (active_user is not None and active_user.get("jenis_formasi") == "KDKMP / KNMP")
+            tpk_val = int(active_user.get("nilai_tpk_kdkmp", 0)) if active_user else 0
             tipe_jab_kode = "HITUNGAN_80" if limit_butir == 80 else "NON_HITUNGAN_100"
             res_skb = hitung_hasil_skb(questions, st.session_state.cat_answers, tipe_jab_kode, is_kdkmp_knmp=is_afirmasi, nilai_tpk=tpk_val, question_times=q_times)
             if "saved_cat_session_id" not in st.session_state:
-                st.session_state.saved_cat_session_id = simpan_riwayat_ujian(
-                    active_user["nik"], skema_ujian_cat,
-                    skb_murni=res_skb["skor_murni"], skb_akhir=res_skb["skor_akhir"],
-                    status_pg="TERSIMPAN",
-                    rekomendasi_ringkas=res_skb["ringkasan_rekomendasi"],
-                    detail_jawaban=res_skb["detail_jawaban"]
-                )
+                if active_user:
+                    st.session_state.saved_cat_session_id = simpan_riwayat_ujian(
+                        active_user["nik"], skema_ujian_cat,
+                        skb_murni=res_skb["skor_murni"], skb_akhir=res_skb["skor_akhir"],
+                        status_pg="TERSIMPAN",
+                        rekomendasi_ringkas=res_skb["ringkasan_rekomendasi"],
+                        detail_jawaban=res_skb["detail_jawaban"]
+                    )
+                else:
+                    st.session_state.saved_cat_session_id = "TRIAL-TAMU"
             sid = st.session_state.saved_cat_session_id
-            st.success(f"🎉 **{skema_ujian_cat.upper()} SELESAI & TERSIMPAN PERMANEN KE DB (Sesi #{sid})!**")
+            if active_user:
+                st.success(f"🎉 **{skema_ujian_cat.upper()} SELESAI & TERSIMPAN PERMANEN KE DB (Sesi #{sid})!**")
+            else:
+                st.info(f"ℹ️ **{skema_ujian_cat.upper()} SELESAI (Mode Uji Coba Tamu)!** Login/Daftar akun agar riwayat tersimpan permanen.")
             r_sb1, r_sb2, r_sb3, r_sb4 = st.columns(4)
             r_sb1.metric("Skor SKB Murni", f"{res_skb['skor_murni']} / {res_skb['nilai_maks']}")
             r_sb2.metric("Afirmasi KDKMP/KNMP", f"+{res_skb['tambahan_afirmasi']:.0f} pts")
@@ -1158,12 +923,12 @@ elif selected_role.startswith("8."):
                         _catat_durasi_butir(curr_q["no"])
                         chosen_letter = choice.split(".")[0]
                         st.session_state.cat_answers[curr_q["no"]] = chosen_letter
-                        # Auto-backup jawaban sementara ke DB (anti-putus koneksi)
-                        save_cat_draft_db(active_user["nik"], json.dumps({
-                            "mode": jenis_paket_cat,
-                            "seed": st.session_state.cat_session_seed,
-                            "answers": st.session_state.cat_answers
-                        }))
+                        if active_user:
+                            save_cat_draft_db(active_user["nik"], json.dumps({
+                                "mode": jenis_paket_cat,
+                                "seed": st.session_state.cat_session_seed,
+                                "answers": st.session_state.cat_answers
+                            }))
                         if idx < total_q - 1:
                             st.session_state.cat_current_idx += 1
                         st.rerun()
@@ -1192,7 +957,7 @@ elif selected_role.startswith("8."):
 # ==============================================================================
 # 9. SKEMA DATABASE ERD, AUDIT LOG & PANDUAN UPLOAD GITHUB/STREAMLIT
 # ==============================================================================
-elif selected_role.startswith("9."):
+elif selected_role == "Skema Database ERD & Panduan Deployment":
     st.title("🗄️ Arsitektur Skema Database Inti (ERD), Audit Log & Panduan Deployment")
     st.caption("Memastikan seluruh transaksi registrasi, login, bank soal, dan hasil CAT tersimpan permanen di database.")
 

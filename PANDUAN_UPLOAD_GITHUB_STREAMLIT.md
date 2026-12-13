@@ -10,7 +10,7 @@ Pastikan Anda mengunggah **seluruh file dan subfolder langsung** yang berada di 
 
 | Nama File / Folder | Fungsi Utama | Wajib? |
 | :--- | :--- | :---: |
-| **`app.py`** | File utama aplikasi web Streamlit (Multi-Role UI, Login/Registrasi, CAT BKN, Operator, Diagnostik). | ✅ **Wajib** |
+| **`app.py`** | File utama aplikasi web Streamlit (Multi-Role RBAC UI, Login/Registrasi, CAT BKN, Operator, Diagnostik). | ✅ **Wajib** |
 | **`config_regulasi.py`** | Modul konstanta resmi KepmenPANRB Nomor 674 Tahun 2026 & klasifikasi tingkat kesulitan soal. | ✅ **Wajib** |
 | **`database.py`** | Mesin database SQLite ERD, enkripsi SHA-256, serta pengacak soal & opsi jawaban CAT. | ✅ **Wajib** |
 | **`cat_engine.py`** | Mesin penilaian SKD/SKB, afirmasi KDKMP/KNMP (+10%), dan diagnostik rekomendasi belajar. | ✅ **Wajib** |
