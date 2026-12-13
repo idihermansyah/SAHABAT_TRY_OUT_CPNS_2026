@@ -1,9 +1,4 @@
-"""
-APLIKASI UTAMA: SAHABAT TRY OUT CPNS 2026 — MULTI-ROLE RBAC UI
-Berbasis Keputusan Menteri PANRB Nomor 674 Tahun 2026
-"""
 import os
-import io
 import json
 import time
 import pandas as pd
@@ -11,16 +6,19 @@ import plotly.express as px
 import streamlit as st
 from datetime import datetime
 
-from config_regulasi import KEPMENPANRB_2026, DIFFICULTY_LEVELS, ROLE_QUOTA_SPEC
+from config_regulasi import SKD_SPEC, SKB_SPEC, DIFFICULTY_LEVELS, ROLE_QUOTA_SPEC
 from database import (
     init_db, get_connection, log_activity,
-    authenticate_user, register_new_user, save_cat_draft_db,
-    get_randomized_exam_questions, simpan_riwayat_ujian
+    authenticate_user, register_new_user,
+    get_randomized_exam_questions, save_cat_draft_db, simpan_riwayat_ujian
 )
 from cat_engine import hitung_hasil_skd, hitung_hasil_skb
 
+# ==============================================================================
+# INISIALISASI HALAMAN & DATABASE PERMANEN
+# ==============================================================================
 st.set_page_config(
-    page_title="Sahabat Try Out CPNS 2026 — Sistem CAT BKN",
+    page_title="Sahabat Try Out CPNS 2026 — Simulasi CAT BKN",
     page_icon="🏛️",
     layout="wide",
     initial_sidebar_state="expanded"
@@ -29,51 +27,129 @@ st.set_page_config(
 init_db()
 
 # ==============================================================================
-# CUSTOM CSS GLASSMORPHISM & ELEGAN PROFESIONAL (DEEP NAVY & GOLD)
+# CUSTOM CSS GLASSMORPHISM & ELEGAN PROFESIONAL (PLUS JAKARTA SANS + INTER)
+# Palet: Deep Navy #0A192F | Indigo #4F46E5 | Gold #F59E0B | Teal #0D9488
 # ==============================================================================
 st.markdown("""
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
 <style>
+    :root {
+        --navy-900: #0A192F;
+        --indigo-600: #4F46E5;
+        --gold-500: #F59E0B;
+        --teal-600: #0D9488;
+    }
+    html, body, [class*="css"] {
+        font-family: 'Inter', sans-serif;
+    }
+    h1, h2, h3, h4, .font-display {
+        font-family: 'Plus Jakarta Sans', sans-serif !important;
+        letter-spacing: -0.02em;
+    }
     .main { background-color: #F8FAFC; }
+    [data-testid="stSidebar"] {
+        background: linear-gradient(180deg, #0A192F 0%, #112240 100%);
+        border-right: 1px solid rgba(245, 158, 11, 0.25);
+    }
+    [data-testid="stSidebar"] * {
+        color: #F8FAFC !important;
+    }
+    .glass-topbar {
+        background: rgba(255, 255, 255, 0.94);
+        backdrop-filter: blur(12px);
+        border: 1px solid #E2E8F0;
+        border-left: 4px solid #4F46E5;
+        border-radius: 16px;
+        padding: 14px 20px;
+        margin-bottom: 18px;
+        box-shadow: 0 4px 16px rgba(10, 25, 47, 0.05);
+    }
     .hero-banner {
-        background: linear-gradient(135deg, #082F49 0%, #0F2942 60%, #1E3A8A 100%);
+        background: linear-gradient(135deg, #0A192F 0%, #162447 52%, #4F46E5 100%);
         color: #FFFFFF;
-        padding: 26px 30px;
-        border-radius: 18px;
-        border-bottom: 4px solid #FBBF24;
-        box-shadow: 0 10px 25px -5px rgba(8, 47, 73, 0.25);
-        margin-bottom: 20px;
+        padding: 32px 34px;
+        border-radius: 24px;
+        border-bottom: 4px solid #F59E0B;
+        box-shadow: 0 20px 35px -10px rgba(10, 25, 47, 0.30);
+        margin-bottom: 22px;
+    }
+    .gold-vip-banner {
+        background: linear-gradient(135deg, #0A192F 0%, #1E293B 58%, #92400E 100%);
+        color: #FFFFFF;
+        padding: 28px 32px;
+        border-radius: 24px;
+        border: 1px solid rgba(245, 158, 11, 0.55);
+        border-bottom: 4px solid #F59E0B;
+        box-shadow: 0 20px 35px -10px rgba(146, 64, 14, 0.28);
+        margin-bottom: 22px;
+    }
+    .teal-skb-banner {
+        background: linear-gradient(135deg, #0A192F 0%, #0D9488 100%);
+        color: #FFFFFF;
+        padding: 28px 32px;
+        border-radius: 24px;
+        border-bottom: 4px solid #F59E0B;
+        box-shadow: 0 18px 30px -10px rgba(13, 148, 136, 0.28);
+        margin-bottom: 22px;
     }
     .bkn-header {
-        background: linear-gradient(90deg, #082F49 0%, #0C4A6E 100%);
+        background: linear-gradient(90deg, #0A192F 0%, #0C4A6E 55%, #0D9488 100%);
         color: #FFFFFF;
-        padding: 16px 22px;
-        border-radius: 12px;
-        border-bottom: 4px solid #FBBF24;
-        margin-bottom: 14px;
+        padding: 18px 24px;
+        border-radius: 14px;
+        border-bottom: 4px solid #F59E0B;
+        margin-bottom: 16px;
+        box-shadow: 0 8px 20px rgba(10, 25, 47, 0.22);
+    }
+    .bkn-question-bar {
+        background: #F1F5F9;
+        border: 1px solid #CBD5E1;
+        border-left: 4px solid #4F46E5;
+        border-radius: 10px;
+        padding: 10px 16px;
+        margin-bottom: 12px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
     }
     .pkg-card {
         background: #FFFFFF;
         border: 1px solid #E2E8F0;
-        border-top: 4px solid #0F2942;
-        border-radius: 14px;
-        padding: 18px;
-        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
+        border-top: 4px solid #4F46E5;
+        border-radius: 20px;
+        padding: 22px;
+        box-shadow: 0 10px 25px -5px rgba(10, 25, 47, 0.06);
         height: 100%;
+    }
+    .pkg-card-skb {
+        border-top: 4px solid #0D9488;
+        background: linear-gradient(180deg, #F0FDFA 0%, #FFFFFF 35%);
     }
     .pkg-card-gold {
         border-top: 4px solid #F59E0B;
-        background: linear-gradient(180deg, #FFFBEB 0%, #FFFFFF 35%);
+        background: linear-gradient(180deg, #FFFBEB 0%, #FFFFFF 38%);
+    }
+    .kpi-modern {
+        background: #FFFFFF;
+        border: 1px solid #E2E8F0;
+        border-radius: 18px;
+        padding: 18px 20px;
+        box-shadow: 0 4px 12px rgba(10, 25, 47, 0.04);
     }
     .rekom-card {
         background: #FFF1F2;
         border-left: 5px solid #E11D48;
         padding: 14px 16px;
-        border-radius: 10px;
+        border-radius: 12px;
         margin-bottom: 10px;
     }
     .rekom-card-med {
         background: #FFFBEB;
-        border-left: 5px solid #D97706;
+        border-left: 5px solid #F59E0B;
     }
 </style>
 """, unsafe_allow_html=True)
@@ -137,17 +213,69 @@ with st.sidebar:
 # ==============================================================================
 if selected_role == "Portal Umum & Katalog Paket":
     st.markdown("""
+    <div class="glass-topbar" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <div style="display:flex; align-items:center; gap:10px;">
+            <div style="width:38px; height:38px; border-radius:10px; background:#0A192F; color:#FBBF24; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:16px;">SC</div>
+            <div>
+                <div style="font-family:'Plus Jakarta Sans',sans-serif; font-weight:800; font-size:17px; color:#0A192F;">Sahabat<span style="color:#4F46E5;">CPNS</span></div>
+                <div style="font-size:11px; color:#64748B; font-weight:600;">Try Out CAT Berstandar BKN • TA 2026</div>
+            </div>
+        </div>
+        <div style="display:flex; gap:12px; align-items:center; font-size:12px; font-weight:600; color:#475569;">
+            <span>✨ KepmenPANRB No. 674 Tahun 2026</span>
+            <span style="background:#EEF2FF; color:#4338CA; padding:4px 10px; border-radius:999px; font-weight:700;">145.000+ Pejuang NIP</span>
+        </div>
+    </div>
+
     <div class="hero-banner">
-        <span style="background:#FBBF24; color:#082F49; padding:4px 12px; border-radius:20px; font-weight:800; font-size:11px;">
-            REGULASI RESMI KEPMENPANRB NOMOR 674 TAHUN 2026
+        <span style="background:rgba(251,191,36,0.18); border:1px solid rgba(251,191,36,0.45); color:#FCD34D; padding:5px 14px; border-radius:999px; font-weight:700; font-size:11px;">
+            ✨ SESUAI KEPMENPANRB NO. 674 TAHUN 2026
         </span>
-        <h1 style="margin:10px 0 6px 0; font-size:1.9rem;">Sahabat Try Out CPNS 2026 — Sistem CAT Standar BKN</h1>
-        <p style="margin:0; color:#E0F2FE; font-size:0.95rem;">
-            Simulasi SKD 110 Soal (TWK Bahasa Indonesia, TIU Penalaran Induktif, TKP Anti Radikalisme) & SKB 80/100 Soal dengan Diagnostik Cerdas.
+        <h1 style="margin:14px 0 8px 0; font-size:2.1rem; line-height:1.2;">
+            Wujudkan Impian Jadi <span style="color:#FBBF24;">ASN Berkualitas</span> Bersama Sahabat CPNS
+        </h1>
+        <p style="margin:0 0 18px 0; color:#CBD5E1; font-size:0.96rem; max-width:780px; line-height:1.6;">
+            Simulasi CAT 110 Soal SKD (termasuk materi terbaru <b style="color:#FFFFFF;">TWK Bahasa Indonesia</b> & <b style="color:#FFFFFF;">TIU Penalaran Induktif</b>) serta SKB 80/100 soal berstandar BKN Tahun Anggaran 2026.
         </p>
+        <div style="display:flex; flex-wrap:wrap; gap:16px; border-top:1px solid rgba(255,255,255,0.14); padding-top:14px; font-size:12px;">
+            <div><strong style="font-size:18px; color:#FFFFFF;">145.000+</strong><br><span style="color:#94A3B8;">Pejuang NIP Aktif</span></div>
+            <div style="border-left:1px solid rgba(255,255,255,0.15); padding-left:16px;"><strong style="font-size:18px; color:#34D399;">89,4%</strong><br><span style="color:#94A3B8;">Lulus Passing Grade</span></div>
+            <div style="border-left:1px solid rgba(255,255,255,0.15); padding-left:16px;"><strong style="font-size:18px; color:#FBBF24;">4.9 / 5.0</strong><br><span style="color:#94A3B8;">Rating Kepuasan</span></div>
+        </div>
     </div>
     """, unsafe_allow_html=True)
 
+    # Ringkasan Kisi-Kisi & Kalibrasi Tingkat Kesulitan
+    k1, k2, k3 = st.columns(3)
+    with k1:
+        st.markdown("""
+        <div class="kpi-modern" style="border-top:4px solid #10B981;">
+            <span style="background:#ECFDF5; color:#047857; padding:3px 9px; border-radius:8px; font-size:11px; font-weight:800;">TWK • 30 SOAL (PG: 65)</span>
+            <p style="font-size:12.5px; color:#475569; margin-top:10px; line-height:1.5;">
+                Nasionalisme, Integritas, Bela Negara, Empat Konsensus Kebangsaan, dan <b>Bahasa Indonesia</b>. (Benar +5, Salah/Kosong 0).
+            </p>
+        </div>
+        """, unsafe_allow_html=True)
+    with k2:
+        st.markdown("""
+        <div class="kpi-modern" style="border-top:4px solid #4F46E5;">
+            <span style="background:#EEF2FF; color:#4338CA; padding:3px 9px; border-radius:8px; font-size:11px; font-weight:800;">TIU • 35 SOAL (PG: 80)</span>
+            <p style="font-size:12.5px; color:#475569; margin-top:10px; line-height:1.5;">
+                Verbal (Silogisme, <b>Penalaran Induktif</b>, Analitis), Numerik (Berhitung, Deret, Kuantitatif, Cerita), & Figural.
+            </p>
+        </div>
+        """, unsafe_allow_html=True)
+    with k3:
+        st.markdown("""
+        <div class="kpi-modern" style="border-top:4px solid #F59E0B;">
+            <span style="background:#FFFBEB; color:#B45309; padding:3px 9px; border-radius:8px; font-size:11px; font-weight:800;">TKP • 45 SOAL (PG: 166)</span>
+            <p style="font-size:12.5px; color:#475569; margin-top:10px; line-height:1.5;">
+                Pelayanan Publik, Jejaring Kerja, Sosial Budaya, TIK, Profesionalisme, dan Anti Radikalisme. (Skala 1–5, Kosong 0).
+            </p>
+        </div>
+        """, unsafe_allow_html=True)
+
+    st.write("")
     # Pengumuman & Berita Resmi dari Database
     conn = get_connection()
     df_news = pd.read_sql_query(
@@ -178,16 +306,27 @@ if selected_role == "Portal Umum & Katalog Paket":
     p_cols = st.columns(len(df_pkgs)) if not df_pkgs.empty else st.columns(1)
     for idx, p in df_pkgs.iterrows():
         with p_cols[idx]:
-            is_gold = "Gold" in str(p.get("akses_tier", ""))
-            css_cls = "pkg-card pkg-card-gold" if is_gold else "pkg-card"
+            tier_str = str(p.get("akses_tier", ""))
+            is_gold = "Gold" in tier_str
+            is_skb_pkg = "SKB" in tier_str and not is_gold
+            css_cls = "pkg-card pkg-card-gold" if is_gold else ("pkg-card pkg-card-skb" if is_skb_pkg else "pkg-card")
+            badge_color = "#D97706" if is_gold else ("#0D9488" if is_skb_pkg else "#4F46E5")
             harga_val = int(p.get("harga_rp", 0) or 0)
             harga_txt = "GRATIS" if harga_val == 0 else f"Rp {harga_val:,}".replace(",", ".")
-            desk_txt = p.get("deskripsi_singkat") or p.get("deskripsi") or f"Simulasi CAT {p.get('jumlah_soal', 110)} Soal • {p.get('durasi_menit', 100)} Menit"
+            jml_to = int(p.get("jumlah_tryout", 1) or 1)
+            jml_soal_p = int(p.get("jumlah_soal", 110) or 110)
+            dur_p = int(p.get("durasi_menit", 100) or 100)
+            desk_txt = p.get("deskripsi_singkat") or p.get("deskripsi") or f"{jml_to}x Try Out • {jml_soal_p} Soal • {dur_p} Menit"
             st.markdown(f"""
             <div class="{css_cls}">
-                <span style="font-size:11px; font-weight:800; color:#0284C7;">{str(p.get('akses_tier', 'Member')).upper()}</span>
-                <h4 style="margin:6px 0; color:#0F172A;">{p.get('nama_paket', 'Paket Try Out')}</h4>
-                <h2 style="margin:6px 0; color:#0F2942;">{harga_txt}</h2>
+                <span style="font-size:11px; font-weight:800; color:{badge_color};">{tier_str.upper()}</span>
+                <h4 style="margin:6px 0; color:#0A192F;">{p.get('nama_paket', 'Paket Try Out')}</h4>
+                <h2 style="margin:6px 0; color:#0A192F;">{harga_txt}</h2>
+                <div style="margin:6px 0 8px 0;">
+                    <span style="background:#EEF2FF; color:#4F46E5; padding:3px 9px; border-radius:8px; font-size:11px; font-weight:700;">
+                        📦 {jml_to}x Try Out • {jml_soal_p} Soal • {dur_p} Menit
+                    </span>
+                </div>
                 <p style="font-size:12px; color:#475569;">{desk_txt}</p>
             </div>
             """, unsafe_allow_html=True)
@@ -202,39 +341,19 @@ elif selected_role == "Login & Registrasi Member":
     tab_login, tab_reg = st.tabs(["🔑 Masuk (Login)", "📝 Daftar Akun Baru (Registrasi)"])
 
     with tab_login:
-        c_l1, c_l2 = st.columns([1.2, 1])
-        with c_l1:
-            with st.form("form_login_member"):
-                st.subheader("Masuk ke Ruang Belajar / Admin")
-                l_email = st.text_input("Alamat Email:", placeholder="contoh: idihermansyah677@gmail.com")
-                l_pass = st.text_input("Kata Sandi:", type="password", placeholder="Masukkan kata sandi Anda...")
-                if st.form_submit_button("Masuk Sekarang", type="primary", use_container_width=True):
-                    user_obj, msg = authenticate_user(l_email, l_pass)
-                    if user_obj:
-                        st.session_state.authenticated_user = user_obj
-                        st.success(f"✅ {msg} Mengarahkan ke ruang kerja {user_obj['role_tier']}...")
-                        time.sleep(0.5)
-                        st.rerun()
-                    else:
-                        st.error(f"❌ {msg}")
-
-        with c_l2:
-            with st.container(border=True):
-                st.markdown("#### ⚡ Akses Demo Cepat (1-Klik)")
-                st.caption("Gunakan tombol di bawah untuk menguji tampilan tiap peran secara instan:")
-                demo_accounts = [
-                    ("🛡️ Admin Utama (Idi Hermansyah)", "idihermansyah677@gmail.com", "Ped2nncdba*"),
-                    ("👑 Member Gold (SKD & SKB)", "rizky.gold@gmail.com", "Member123!"),
-                    ("📘 Member Premium SKD", "siti.skd@gmail.com", "Member123!"),
-                    ("📗 Member Premium SKB", "ahmad.skb@gmail.com", "Member123!"),
-                    ("🆓 Member Gratis", "nadia.gratis@gmail.com", "Member123!"),
-                ]
-                for label_btn, d_mail, d_pwd in demo_accounts:
-                    if st.button(label_btn, use_container_width=True):
-                        u_obj, _ = authenticate_user(d_mail, d_pwd)
-                        if u_obj:
-                            st.session_state.authenticated_user = u_obj
-                            st.rerun()
+        with st.form("form_login_member"):
+            st.subheader("Masuk ke Ruang Belajar / Admin")
+            l_email = st.text_input("Alamat Email:", placeholder="Masukkan alamat email terdaftar Anda...")
+            l_pass = st.text_input("Kata Sandi:", type="password", placeholder="Masukkan kata sandi Anda...")
+            if st.form_submit_button("Masuk Sekarang", type="primary", use_container_width=True):
+                user_obj, msg = authenticate_user(l_email, l_pass)
+                if user_obj:
+                    st.session_state.authenticated_user = user_obj
+                    st.success(f"✅ {msg} Mengarahkan ke ruang kerja {user_obj['role_tier']}...")
+                    time.sleep(0.5)
+                    st.rerun()
+                else:
+                    st.error(f"❌ {msg}")
 
     with tab_reg:
         st.subheader("Formulir Pendaftaran Peserta Baru")
@@ -288,14 +407,15 @@ elif selected_role in (
 ):
     tier_name = active_user["role_tier"]
     spec = ROLE_QUOTA_SPEC[tier_name]
+    banner_cls = "gold-vip-banner" if "Gold" in tier_name else ("teal-skb-banner" if "SKB" in tier_name else "hero-banner")
 
     st.markdown(f"""
-    <div class="hero-banner">
-        <span style="background:#FBBF24; color:#082F49; padding:3px 10px; border-radius:12px; font-weight:800; font-size:11px;">
+    <div class="{banner_cls}">
+        <span style="background:#FBBF24; color:#0A192F; padding:4px 12px; border-radius:999px; font-weight:800; font-size:11px;">
             {tier_name.upper()} • LEVEL SOAL: {spec['level_utama'].upper()}
         </span>
-        <h2 style="margin:8px 0 4px 0;">Selamat Datang, {active_user['nama_lengkap']}</h2>
-        <p style="margin:0; font-size:0.9rem; color:#E0F2FE;">{spec['deskripsi_akses']}</p>
+        <h2 style="margin:10px 0 4px 0; font-size:1.75rem;">Halo, {active_user['nama_lengkap']}! 👋</h2>
+        <p style="margin:0; font-size:0.92rem; color:#E2E8F0;">{spec['deskripsi_akses']}</p>
     </div>
     """, unsafe_allow_html=True)
 
@@ -560,10 +680,11 @@ elif selected_role == "Panel Admin & Operator":
             p_kode = p1.text_input("Kode Paket*:", placeholder="Contoh: PKT-GOLD-2026B")
             p_nama = p2.text_input("Nama Paket*:", placeholder="Contoh: Paket Intensif SKD & SKB Batch 2")
             p_tier = p3.selectbox("Role Tier Akses*:", ["Member Gratis", "Member Premium SKD", "Member Premium SKB", "Member Gold (SKD & SKB)"])
-            p4, p5, p6 = st.columns(3)
+            p4, p5, p6, p7 = st.columns(4)
             p_kat = p4.selectbox("Kategori Ujian:", ["SKD", "SKB_80", "SKB_100", "BUNDLING_GOLD"])
-            p_soal = p5.number_input("Jumlah Soal:", min_value=10, max_value=110, value=110)
-            p_dur = p6.number_input("Durasi (Menit):", min_value=10, max_value=130, value=100)
+            p_jml_to = p5.number_input("Jumlah Try Out (Paket):", min_value=1, max_value=100, value=5)
+            p_soal = p6.number_input("Jumlah Soal / Sesi:", min_value=10, max_value=110, value=110)
+            p_dur = p7.number_input("Durasi (Menit):", min_value=10, max_value=130, value=100)
             p_harga = st.number_input("Harga Paket (Rp):", min_value=0, value=149000, step=5000)
             p_desk = st.text_input("Deskripsi Singkat Paket*:", placeholder="Keterangan fasilitas & kuota try out...")
             if st.form_submit_button("➕ Simpan Paket Baru ke Database", type="primary"):
@@ -572,13 +693,13 @@ elif selected_role == "Panel Admin & Operator":
                     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                     conn.execute("""
                         INSERT OR REPLACE INTO packages (
-                            kode_paket, nama_paket, kategori_ujian, akses_tier, jumlah_soal,
+                            kode_paket, nama_paket, kategori_ujian, akses_tier, jumlah_tryout, jumlah_soal,
                             durasi_menit, harga_rp, deskripsi_singkat, status_paket, created_at
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Aktif', ?)
-                    """, (p_kode.strip(), p_nama.strip(), p_kat, p_tier, int(p_soal), int(p_dur), int(p_harga), p_desk.strip() or p_nama.strip(), now))
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Aktif', ?)
+                    """, (p_kode.strip(), p_nama.strip(), p_kat, p_tier, int(p_jml_to), int(p_soal), int(p_dur), int(p_harga), p_desk.strip() or p_nama.strip(), now))
                     conn.commit()
                     conn.close()
-                    log_activity(active_user["email"], "TAMBAH_PAKET", f"Menambah paket {p_kode} ({p_nama})")
+                    log_activity(active_user["email"], "TAMBAH_PAKET", f"Menambah paket {p_kode} ({p_nama} • {p_jml_to}x Try Out)")
                     st.success("✅ Paket baru berhasil disimpan dan tampil di Portal Umum!")
                     st.rerun()
                 else:
@@ -587,7 +708,7 @@ elif selected_role == "Panel Admin & Operator":
         st.divider()
         conn = get_connection()
         df_pkg_op = pd.read_sql_query(
-            "SELECT id, kode_paket, nama_paket, kategori_ujian, akses_tier, jumlah_soal, durasi_menit, harga_rp, status_paket FROM packages ORDER BY id DESC",
+            "SELECT id, kode_paket, nama_paket, kategori_ujian, akses_tier, jumlah_tryout, jumlah_soal, durasi_menit, harga_rp, status_paket FROM packages ORDER BY id DESC",
             conn
         )
         conn.close()
@@ -623,6 +744,7 @@ elif selected_role == "Panel Admin & Operator":
                 "kode_paket": st.column_config.TextColumn("Kode Paket", disabled=True),
                 "kategori_ujian": st.column_config.SelectboxColumn("Kategori", options=["SKD", "SKB_80", "SKB_100", "BUNDLING_GOLD"]),
                 "akses_tier": st.column_config.SelectboxColumn("Role Tier", options=["Member Gratis", "Member Premium SKD", "Member Premium SKB", "Member Gold (SKD & SKB)"]),
+                "jumlah_tryout": st.column_config.NumberColumn("Jml Try Out", min_value=1, max_value=100),
                 "jumlah_soal": st.column_config.NumberColumn("Soal", min_value=10, max_value=110),
                 "durasi_menit": st.column_config.NumberColumn("Menit", min_value=10, max_value=130),
                 "harga_rp": st.column_config.NumberColumn("Harga (Rp)", min_value=0),
@@ -635,8 +757,8 @@ elif selected_role == "Panel Admin & Operator":
             conn = get_connection()
             for _, r in ed_pkg.iterrows():
                 conn.execute(
-                    "UPDATE packages SET nama_paket=?, kategori_ujian=?, akses_tier=?, jumlah_soal=?, durasi_menit=?, harga_rp=?, status_paket=? WHERE id=?",
-                    (r["nama_paket"], r["kategori_ujian"], r["akses_tier"], int(r["jumlah_soal"]), int(r["durasi_menit"]), int(r["harga_rp"]), r["status_paket"], int(r["id"]))
+                    "UPDATE packages SET nama_paket=?, kategori_ujian=?, akses_tier=?, jumlah_tryout=?, jumlah_soal=?, durasi_menit=?, harga_rp=?, status_paket=? WHERE id=?",
+                    (r["nama_paket"], r["kategori_ujian"], r["akses_tier"], int(r["jumlah_tryout"]), int(r["jumlah_soal"]), int(r["durasi_menit"]), int(r["harga_rp"]), r["status_paket"], int(r["id"]))
                 )
             conn.commit()
             conn.close()
@@ -724,13 +846,19 @@ elif selected_role in ("Simulasi CAT Sistem BKN (Acak Random)", "Simulasi CAT Si
     peserta_nik = active_user["nik"] if active_user else "GUEST-TRIAL"
     st.markdown(f"""
     <div class="bkn-header">
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap;">
-            <div>
-                <span style="background:#FBBF24; color:#082F49; padding:2px 8px; border-radius:4px; font-weight:800; font-size:11px;">
-                    COMPUTER ASSISTED TEST (CAT) — STANDAR BKN 2026
-                </span>
-                <h3 style="margin:6px 0 2px 0;">Simulasi Ujian CAT Anti-Kerja Sama (Soal & Opsi Diacak Otomatis)</h3>
-                <span style="font-size:12px; color:#BAE6FD;">Peserta Aktif: <b>{peserta_nama}</b> (NIK: {peserta_nik})</span>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <div style="display:flex; align-items:center; gap:12px;">
+                <div style="width:44px; height:44px; border-radius:10px; background:#FFFFFF; color:#082F49; display:flex; flex-direction:column; align-items:center; justify-content:center; font-weight:800; border:2px solid #FBBF24;">
+                    <span style="font-size:9px; color:#D97706; line-height:1;">CAT</span>
+                    <span style="font-size:13px; line-height:1.1;">BKN</span>
+                </div>
+                <div>
+                    <span style="background:#FBBF24; color:#082F49; padding:2px 8px; border-radius:4px; font-weight:800; font-size:10px;">
+                        COMPUTER ASSISTED TEST (CAT) — STANDAR BKN TA 2026
+                    </span>
+                    <h3 style="margin:4px 0 2px 0; font-size:1.15rem;">Simulasi Ujian CAT Anti-Kerja Sama (Soal & Opsi Diacak Otomatis)</h3>
+                    <span style="font-size:12px; color:#BAE6FD;">Peserta Aktif: <b>{peserta_nama}</b> (ID: {peserta_nik})</span>
+                </div>
             </div>
         </div>
     </div>
@@ -1003,8 +1131,17 @@ elif selected_role in ("Simulasi CAT Sistem BKN (Acak Random)", "Simulasi CAT Si
 
         with col_left:
             with st.container(border=True):
-                st.markdown(f"**Soal No. {curr_q['no']} dari {total_q}** • `{curr_q['jenis_tes']} — {curr_q['sub_materi']}` • Level: **{curr_q['difficulty_level']}**")
-                st.divider()
+                bobot_info = "Bobot: Skala 1, 2, 3, 4, 5 | Kosong = 0" if curr_q["jenis_tes"] == "TKP" else "Bobot: Benar = 5 | Salah / Kosong = 0"
+                st.markdown(f"""
+                <div class="bkn-question-bar">
+                    <div>
+                        <span style="background:#0C4A6E; color:#FFFFFF; padding:4px 10px; border-radius:6px; font-weight:700; font-size:12px;">Soal No. {curr_q['no']} / {total_q}</span>
+                        <span style="background:#DCFCE7; color:#166534; padding:4px 9px; border-radius:6px; font-weight:800; font-size:11px; margin-left:6px;">{curr_q['difficulty_level'].upper()}</span>
+                        <span style="font-weight:700; color:#1E293B; font-size:12.5px; margin-left:8px;">{curr_q['jenis_tes']} — {curr_q['sub_materi']}</span>
+                    </div>
+                    <span style="font-size:11px; font-weight:600; color:#64748B;">{bobot_info}</span>
+                </div>
+                """, unsafe_allow_html=True)
                 st.write(curr_q["pertanyaan"])
 
                 opts_labels = ["A", "B", "C", "D", "E"]
