@@ -1,0 +1,11 @@
+# Python & Streamlit Cache
+__pycache__/
+*.py[cod]
+*$py.class
+.env
+.venv/
+venv/
+.DS_Store
+
+# Jangan timpa backup otomatis lokal saat push kode baru
+data_persistent/backups_otomatis/
