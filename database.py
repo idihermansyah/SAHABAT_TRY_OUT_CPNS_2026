@@ -294,14 +294,16 @@ def seed_initial_data(conn):
     if cur.fetchone()[0] == 0:
         now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         sample_packages = [
-            ("PKT-GRATIS-01", "Try Out Nasional SKD Dasar #01", "SKD", "Member Gratis", 110, 100, 0,
-             "Simulasi pengenalan CAT BKN 110 soal (Basic/Standard) lengkap dengan timer & skor otomatis.", "Aktif", now),
-            ("PKT-SKD-PREM", "Bundling 35 Paket Try Out SKD HOTS & FR 2026", "SKD", "Member Premium SKD", 110, 100, 99000,
-             "Akses penuh 35 paket SKD sesuai KepmenPANRB 674/2026 (TWK Bahasa Indonesia, TIU Induktif, TKP) + Analitik Mendalam.", "Aktif", now),
-            ("PKT-SKB-PREM", "Bundling 15 Paket Try Out SKB Spesialis Formasi", "SKB_100", "Member Premium SKB", 100, 90, 119000,
-             "Simulasi SKB 80 soal hitungan & 100 soal non-hitungan + Kalkulator Afirmasi +10% SDM KDKMP/KNMP.", "Aktif", now),
-            ("PKT-GOLD-VIP", "Member Gold All-In-One (SKD + SKB + Live Mentoring)", "BUNDLING_GOLD", "Member Gold (SKD & SKB)", 110, 100, 179000,
-             "Akses VIP tanpa batas seluruh modul SKD, SKB, E-Book Prediksi, dan Kelas Live Zoom Mentoring.", "Aktif", now),
+            ("PKT-GRATIS-110", "Try Out SKD Dasar #01 (110 Soal • 100 Menit • Basic)", "SKD", "Member Gratis", 110, 100, 0,
+             "Simulasi CAT BKN 110 soal (durasi 100 menit) dengan tingkat soal Basic / Standard (Dasar).", "Aktif", now),
+            ("PKT-MINI-10", "Simulasi Cepat CAT 10 Soal (10 Menit • Semua Tier)", "SKD_MINI_10", "Member Gratis", 10, 10, 0,
+             "Latihan kilat 10 butir soal acak random dengan durasi 10 menit untuk menguji ketepatan & kecepatan CAT.", "Aktif", now),
+            ("PKT-SKD-PREM5", "Bundling 5 Try Out SKD Intermediate (110 Soal • 100 Menit)", "SKD", "Member Premium SKD", 110, 100, 99000,
+             "5 Paket Try Out SKD 110 soal (durasi 100 menit) tingkat soal Intermediate (Menengah) sesuai KepmenPANRB 674/2026.", "Aktif", now),
+            ("PKT-SKB-PREM5", "Bundling 5 Try Out SKB Intermediate (100 Soal • 90 Menit)", "SKB_100", "Member Premium SKB", 100, 90, 119000,
+             "5 Paket Try Out SKB 100 soal (durasi 90 menit) tingkat soal Intermediate (Menengah) + Afirmasi +10% KDKMP/KNMP.", "Aktif", now),
+            ("PKT-GOLD-VIP", "Member Gold: 10 Try Out SKD (110 Soal) + 5 Try Out SKB (100 Soal) HOTS & FR", "BUNDLING_GOLD", "Member Gold (SKD & SKB)", 110, 100, 179000,
+             "Paket lengkap 10 Try Out SKD (100 mnt) & 5 Try Out SKB (90 mnt) tingkat kesulitan HOTS & FR (Field Report).", "Aktif", now),
         ]
         cur.executemany("""
             INSERT INTO packages (
@@ -414,12 +416,12 @@ def seed_initial_data(conn):
             ("SKB-2026-002", "SKB", "Kompetensi Bidang JF - Basis Data & Keamanan", "HOTS & FR",
              "Untuk mencegah serangan SQL Injection pada aplikasi layanan publik berbasis web, mekanisme perlindungan paling fundamental pada lapisan akses basis data adalah...",
              "Menyembunyikan pesan error pada halaman frontend saja",
-             "Menggunakan Prepared Statements (Parameterized Queries) dan validasi input ketat",
-             "Mengganti nama tabel database secara berkala",
-             "Menonaktifkan protokol HTTPS pada server lokal",
-             "Membatasi panjang password maksimal 8 karakter",
+             "Menggunakan Parameterized Query / Prepared Statements pada setiap interaksi SQL",
+             "Membatasi panjang karakter input hanya pada sisi HTML form",
+             "Mengubah nama seluruh tabel basis data secara berkala",
+             "Mengaktifkan kompresi GZIP pada server web",
              0, 5, 0, 0, 0,
-             "Prepared Statements memisahkan struktur perintah SQL dari data parameter input sehingga mencegah injeksi sintaks SQL.", now),
+             "Prepared Statements memisahkan struktur perintah SQL dari data parameter masukan sehingga injeksi kode SQL tidak dapat dieksekusi.", now),
         ]
         cur.executemany("""
             INSERT INTO questions (
@@ -428,16 +430,16 @@ def seed_initial_data(conn):
                 bobot_a, bobot_b, bobot_c, bobot_d, bobot_e, pembahasan, created_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, sample_questions)
-    conn.commit()
 
-def get_randomized_exam_questions(mode="SKD", seed_val=None):
+def get_randomized_exam_questions(mode="SKD", seed_val=None, limit_soal=None, target_difficulty=None):
     """
     Mengacak urutan butir soal per sub-tes (TWK -> TIU -> TKP atau SKB)
     sekaligus mengacak posisi opsi jawaban A-E beserta bobot nilainya
     untuk mencegah kerja sama antar peserta ujian (Anti-Cheating System).
+    Mendukung mode 110 soal SKD, 100/80 soal SKB, dan 10 soal simulasi cepat (10 menit).
     """
     conn = get_connection()
-    if mode == "SKD":
+    if mode in ("SKD", "SKD_MINI_10"):
         df = pd.read_sql_query("SELECT * FROM questions WHERE jenis_tes IN ('TWK', 'TIU', 'TKP')", conn)
     else:
         df = pd.read_sql_query("SELECT * FROM questions WHERE jenis_tes = 'SKB'", conn)
@@ -446,17 +448,32 @@ def get_randomized_exam_questions(mode="SKD", seed_val=None):
     rng = random.Random(seed_val)
     records = df.to_dict(orient="records")
 
-    if mode == "SKD":
+    # Filter tingkat kesulitan jika tersedia cukup soal, atau prioritaskan tingkat kesulitan tersebut
+    if target_difficulty and target_difficulty != "Semua":
+        matched = [r for r in records if r.get("difficulty_level") == target_difficulty]
+        others = [r for r in records if r.get("difficulty_level") != target_difficulty]
+        rng.shuffle(matched)
+        rng.shuffle(others)
+        records = matched + others
+
+    if mode in ("SKD", "SKD_MINI_10"):
         twk = [r for r in records if r["jenis_tes"] == "TWK"]
         tiu = [r for r in records if r["jenis_tes"] == "TIU"]
         tkp = [r for r in records if r["jenis_tes"] == "TKP"]
         rng.shuffle(twk)
         rng.shuffle(tiu)
         rng.shuffle(tkp)
-        ordered_records = twk + tiu + tkp
+        if mode == "SKD_MINI_10" or limit_soal == 10:
+            # Proporsi seimbang 10 soal simulasi cepat: 3 TWK + 3 TIU + 4 TKP
+            ordered_records = (twk[:3] + tiu[:3] + tkp[:4])
+            if len(ordered_records) < 10:
+                sisa = [r for r in (twk + tiu + tkp) if r not in ordered_records]
+                ordered_records.extend(sisa[: 10 - len(ordered_records)])
+        else:
+            ordered_records = twk + tiu + tkp
     else:
         rng.shuffle(records)
-        ordered_records = records
+        ordered_records = records[:limit_soal] if limit_soal else records
 
     randomized_list = []
     for idx, q in enumerate(ordered_records, start=1):

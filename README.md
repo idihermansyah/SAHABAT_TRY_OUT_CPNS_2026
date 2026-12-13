@@ -6,7 +6,7 @@ Ikuti langkah-langkah terstruktur berikut untuk mempublikasikan website **Sahaba
 
 ## 📋 Daftar File & Folder yang Wajib Di-upload ke GitHub
 
-Pastikan Anda mengunggah **seluruh isi** di dalam folder `01_Siap_Upload_Github_Streamlit/` (bukan folder induk luarnya) dengan susunan sebagai berikut:
+Pastikan Anda mengunggah **seluruh file dan subfolder langsung** yang berada di dalam folder `01_Siap_Upload_Github_Streamlit/` ke direktori root repositori GitHub Anda (tanpa membungkusnya lagi dengan folder induk luar), dengan susunan sebagai berikut:
 
 | Nama File / Folder | Fungsi Utama | Wajib? |
 | :--- | :--- | :---: |

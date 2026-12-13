@@ -101,7 +101,42 @@ DIFFICULTY_LEVELS = {
         "kode": "HOTS_FR",
         "label": "HOTS & FR (Tinggi / Field Report)",
         "deskripsi": "Higher-Order Thinking Skills & soal gaya Field Report (FR) ujian BKN terkini yang menuntut analisis dan sintesis mendalam.",
-        "akses_tier": ["Member Premium SKD", "Member Premium SKB", "Member Gold (SKD & SKB)"]
+        "akses_tier": ["Member Gold (SKD & SKB)"]
+    }
+}
+
+ROLE_QUOTA_SPEC = {
+    "Member Gratis": {
+        "deskripsi_akses": "Try Out SKD Dasar (110 Soal • 100 Menit) + Simulasi Mini 10 Soal (10 Menit) | Level: Basic / Standard",
+        "paket_skd": 1,
+        "paket_skb": 0,
+        "level_soal": "Basic / Standard",
+        "durasi_skd": 100,
+        "durasi_skb": 0
+    },
+    "Member Premium SKD": {
+        "deskripsi_akses": "5 Paket Try Out SKD (110 Soal • 100 Menit) + Simulasi Mini 10 Soal (10 Menit) | Level: Intermediate (Menengah)",
+        "paket_skd": 5,
+        "paket_skb": 0,
+        "level_soal": "Intermediate",
+        "durasi_skd": 100,
+        "durasi_skb": 0
+    },
+    "Member Premium SKB": {
+        "deskripsi_akses": "5 Paket Try Out SKB (100 Soal • 90 Menit) + Simulasi Mini 10 Soal (10 Menit) | Level: Intermediate (Menengah)",
+        "paket_skd": 0,
+        "paket_skb": 5,
+        "level_soal": "Intermediate",
+        "durasi_skd": 0,
+        "durasi_skb": 90
+    },
+    "Member Gold (SKD & SKB)": {
+        "deskripsi_akses": "10 Paket SKD (110 Soal • 100 Menit) + 5 Paket SKB (100 Soal • 90 Menit) + Simulasi Mini 10 Soal (10 Menit) | Level: HOTS & FR (Tinggi)",
+        "paket_skd": 10,
+        "paket_skb": 5,
+        "level_soal": "HOTS & FR",
+        "durasi_skd": 100,
+        "durasi_skb": 90
     }
 }
 
