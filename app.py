@@ -1227,8 +1227,20 @@ elif selected_role == "Skema Database ERD & Panduan Deployment":
                 st.caption(lvl_val["deskripsi"])
                 st.info(f"Akses Tier: {', '.join(lvl_val['akses_tier'])}")
 
-        with open("docs/schema_erd_2026.sql", "r", encoding="utf-8") as f:
-            sql_text = f.read()
+        base_app_dir = os.path.dirname(os.path.abspath(__file__))
+        sql_file_path = os.path.join(base_app_dir, "docs", "schema_erd_2026.sql")
+        if os.path.exists(sql_file_path):
+            with open(sql_file_path, "r", encoding="utf-8") as f:
+                sql_text = f.read()
+        else:
+            sql_text = """-- SKEMA DATABASE INTI (ERD) SAHABAT TRY OUT CPNS 2026 (KepmenPANRB No. 674/2026)
+CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, nik TEXT UNIQUE, nama_lengkap TEXT, email TEXT UNIQUE, password_hash TEXT, role_tier TEXT, mode_disabilitas TEXT, jenis_formasi TEXT, nilai_tpk_kdkmp INTEGER, skor_skd_2024 INTEGER, status_akun TEXT, created_at TEXT);
+CREATE TABLE packages (id INTEGER PRIMARY KEY AUTOINCREMENT, kode_paket TEXT UNIQUE, nama_paket TEXT, kategori_ujian TEXT, akses_tier TEXT, jumlah_tryout INTEGER, jumlah_soal INTEGER, durasi_menit INTEGER, harga_rp INTEGER, deskripsi_singkat TEXT, status_paket TEXT, created_at TEXT);
+CREATE TABLE questions (id INTEGER PRIMARY KEY AUTOINCREMENT, kode_soal TEXT UNIQUE, jenis_tes TEXT, sub_materi TEXT, difficulty_level TEXT, pertanyaan TEXT, opsi_a TEXT, opsi_b TEXT, opsi_c TEXT, opsi_d TEXT, opsi_e TEXT, bobot_a INTEGER, bobot_b INTEGER, bobot_c INTEGER, bobot_d INTEGER, bobot_e INTEGER, pembahasan TEXT, status_soal TEXT, created_at TEXT);
+CREATE TABLE news_announcements (id INTEGER PRIMARY KEY AUTOINCREMENT, jenis_konten TEXT, judul TEXT, ringkasan TEXT, isi_lengkap TEXT, prioritas TEXT, penulis_email TEXT, status_tayang TEXT, created_at TEXT);
+CREATE TABLE exam_sessions (id INTEGER PRIMARY KEY AUTOINCREMENT, user_nik TEXT, jenis_ujian TEXT, skor_twk INTEGER, skor_tiu INTEGER, skor_tkp INTEGER, skor_skb_murni REAL, skor_skb_akhir REAL, status_pg TEXT, rekomendasi_ringkas TEXT, waktu_selesai TEXT);
+CREATE TABLE exam_session_answers (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id INTEGER, kode_soal TEXT, jawaban_user TEXT, skor_diperoleh INTEGER, durasi_detik INTEGER);
+CREATE TABLE audit_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, actor_email TEXT, aksi TEXT, detail TEXT, created_at TEXT);"""
         st.code(sql_text, language="sql")
 
     with tab_audit:
@@ -1238,8 +1250,11 @@ elif selected_role == "Skema Database ERD & Panduan Deployment":
         st.dataframe(df_logs, use_container_width=True, hide_index=True)
 
     with tab_panduan:
-        if os.path.exists("PANDUAN_UPLOAD_GITHUB_STREAMLIT.md"):
-            with open("PANDUAN_UPLOAD_GITHUB_STREAMLIT.md", "r", encoding="utf-8") as f:
+        panduan_file_path = os.path.join(base_app_dir, "PANDUAN_UPLOAD_GITHUB_STREAMLIT.md")
+        if os.path.exists(panduan_file_path):
+            with open(panduan_file_path, "r", encoding="utf-8") as f:
                 st.markdown(f.read())
         else:
-            st.info("Panduan tersedia di file PANDUAN_UPLOAD_GITHUB_STREAMLIT.md.")
+            st.markdown("""### 🚀 Panduan Cepat Upload ke GitHub & Share di Streamlit Cloud
+1. Pastikan file utama **`app.py`**, **`config_regulasi.py`**, **`database.py`**, **`cat_engine.py`**, dan **`requirements.txt`** berada di direktori root repositori GitHub.
+2. Buka [share.streamlit.io](https://share.streamlit.io) $\\rightarrow$ **New app** $\\rightarrow$ pilih repositori Anda, branch `main`, dan Main file path `app.py` $\\rightarrow$ klik **Deploy!**""")
