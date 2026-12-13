@@ -204,6 +204,8 @@ def init_db():
         _ensure_column(cur, "questions", col, ddl)
 
     for col, ddl in [
+        ("user_nik", "TEXT NOT NULL DEFAULT ''"),
+        ("jenis_ujian", "TEXT NOT NULL DEFAULT 'SKD'"),
         ("skor_twk", "INTEGER NOT NULL DEFAULT 0"),
         ("skor_tiu", "INTEGER NOT NULL DEFAULT 0"),
         ("skor_tkp", "INTEGER NOT NULL DEFAULT 0"),
@@ -211,6 +213,7 @@ def init_db():
         ("skor_skb_akhir", "REAL NOT NULL DEFAULT 0"),
         ("status_pg", "TEXT NOT NULL DEFAULT 'SELESAI'"),
         ("rekomendasi_ringkas", "TEXT DEFAULT ''"),
+        ("waktu_selesai", "TEXT NOT NULL DEFAULT ''"),
     ]:
         _ensure_column(cur, "exam_sessions", col, ddl)
 

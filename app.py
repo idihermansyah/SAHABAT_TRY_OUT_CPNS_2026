@@ -481,11 +481,19 @@ elif selected_role in (
     st.divider()
     st.subheader("📜 Riwayat Hasil Simulasi CAT Anda (Tersimpan Permanen di Database)")
     conn = get_connection()
-    df_hist = pd.read_sql_query(
-        "SELECT id, jenis_ujian, skor_twk, skor_tiu, skor_tkp, skor_skb_akhir, status_pg, rekomendasi_ringkas, waktu_selesai FROM exam_sessions WHERE user_nik = ? ORDER BY id DESC",
-        conn, params=(active_user["nik"],)
-    )
-    conn.close()
+    try:
+        df_hist = pd.read_sql_query(
+            "SELECT id, jenis_ujian, skor_twk, skor_tiu, skor_tkp, skor_skb_akhir, status_pg, rekomendasi_ringkas, waktu_selesai FROM exam_sessions WHERE user_nik = ? ORDER BY id DESC",
+            conn, params=(active_user["nik"],)
+        )
+    except Exception:
+        df_all_sess = pd.read_sql_query("SELECT * FROM exam_sessions ORDER BY id DESC", conn)
+        if "user_nik" in df_all_sess.columns:
+            df_hist = df_all_sess[df_all_sess["user_nik"] == active_user["nik"]]
+        else:
+            df_hist = pd.DataFrame()
+    finally:
+        conn.close()
     if df_hist.empty:
         st.info("Belum ada riwayat ujian CAT. Silakan mulai simulasi pertama Anda!")
     else:
