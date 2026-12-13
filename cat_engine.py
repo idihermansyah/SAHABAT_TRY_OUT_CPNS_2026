@@ -99,7 +99,6 @@ def hitung_hasil_skd(questions, answers, question_times):
             tkp += skor
             cnt_tkp += 1
 
-    # Proyeksi skala penuh 110 soal apabila jumlah soal bank di bawah kuota 30/35/45
     is_sample_mode = (cnt_twk < 30 or cnt_tiu < 35 or cnt_tkp < 45)
     proj_twk = round((twk / (cnt_twk * 5)) * 150) if cnt_twk > 0 else 0
     proj_tiu = round((tiu / (cnt_tiu * 5)) * 175) if cnt_tiu > 0 else 0
@@ -148,13 +147,11 @@ def hitung_hasil_skb(questions, answers, tipe_jabatan="NON_HITUNGAN_100", is_kdk
         if ans in q["options"]:
             skor_mentah += int(q["options"][ans]["score"])
 
-    # Proyeksi skala apabila soal contoh belum mencapai 80/100 butir
     if 0 < len(questions) < target_soal:
         skor_murni = round((skor_mentah / (len(questions) * 5)) * nilai_maks)
     else:
         skor_murni = skor_mentah
 
-    # Diktum G.6 & G.7: Afirmasi +10% dari nilai maksimal SKB untuk KDKMP/KNMP dengan TPK >= 120
     tambahan_afirmasi = 0.0
     if is_kdkmp_knmp and nilai_tpk >= SKB_SPEC["afirmasi_kdkmp_knmp"]["syarat_tpk_minimal"]:
         tambahan_afirmasi = nilai_maks * SKB_SPEC["afirmasi_kdkmp_knmp"]["persentase_tambahan"]

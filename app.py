@@ -177,8 +177,7 @@ else:
     else:
         menu_options = [
             "Panel Admin & Operator",
-            "Simulasi CAT Sistem BKN (Acak Random)",
-            "Skema Database ERD & Panduan Deployment"
+            "Simulasi CAT Sistem BKN (Acak Random)"
         ]
 
 if "active_nav_menu" not in st.session_state or st.session_state.active_nav_menu not in menu_options:
@@ -249,7 +248,6 @@ if selected_role == "Portal Umum & Katalog Paket":
     </div>
     """, unsafe_allow_html=True)
 
-    # Ringkasan Kisi-Kisi & Kalibrasi Tingkat Kesulitan
     k1, k2, k3 = st.columns(3)
     with k1:
         st.markdown("""
@@ -280,7 +278,6 @@ if selected_role == "Portal Umum & Katalog Paket":
         """, unsafe_allow_html=True)
 
     st.write("")
-    # Pengumuman & Berita Resmi dari Database
     conn = get_connection()
     df_news = pd.read_sql_query(
         "SELECT jenis_konten, judul, ringkasan, isi_lengkap, prioritas, created_at FROM news_announcements WHERE status_tayang='Terbit' ORDER BY id DESC LIMIT 4",
@@ -423,7 +420,6 @@ elif selected_role in (
     </div>
     """, unsafe_allow_html=True)
 
-    # Tampilkan kuota simulasi & tombol mulai cepat
     q_cols = st.columns(3)
     if spec["paket_skd_jumlah"] > 0:
         with q_cols[0]:
@@ -460,7 +456,6 @@ elif selected_role in (
                 st.session_state.active_nav_menu = "Simulasi CAT Sistem BKN (Acak Random)"
                 st.rerun()
 
-    # Evaluator Nilai SKD 2024 vs 2026 & Afirmasi SKB
     st.divider()
     c_eval1, c_eval2 = st.columns(2)
     with c_eval1:
@@ -483,7 +478,6 @@ elif selected_role in (
             else:
                 st.caption("Tambahan +10% berlaku bagi pelamar SDM KDKMP / KNMP dengan nilai Tes Potensi Kognitif (TPK) >= 120.")
 
-    # Riwayat Ujian CAT Member dari Database
     st.divider()
     st.subheader("📜 Riwayat Hasil Simulasi CAT Anda (Tersimpan Permanen di Database)")
     conn = get_connection()
@@ -1033,7 +1027,6 @@ elif selected_role in ("Simulasi CAT Sistem BKN (Acak Random)", "Simulasi CAT Si
             r_sb4.metric("Status", "TERSIMPAN", f"Sesi #{sid}")
             diag_data = res_skb
 
-        # ANALISIS DIAGNOSTIK MENDALAM & REKOMENDASI PENINGKATAN PENGETAHUAN
         st.divider()
         st.subheader("🧠 Analisis Diagnostik Mendalam & Rekomendasi Peningkatan Pengetahuan")
         tab_rek, tab_grafik, tab_lvl, tab_bhs = st.tabs([
@@ -1108,7 +1101,7 @@ elif selected_role in ("Simulasi CAT Sistem BKN (Acak Random)", "Simulasi CAT Si
             if lvl_rows:
                 df_lvl = pd.DataFrame(lvl_rows)
                 st.dataframe(df_lvl, use_container_width=True, hide_index=True)
-                st.caption("Standar Ideal CAT BKN: 100 menit untuk 110 soal = maksimal 54,5 detik per butir soal. Jika akurasi pada level 'HOTS & FR' < 70%, perbanyak latihan soal penalaran analitis dan studi kasus.")
+                st.caption("Standar Ideal CAT BKN: 100 menit untuk 110 soal = maksimal 54,5 detik per butir soal.")
 
         with tab_bhs:
             for q in questions:
@@ -1204,139 +1197,3 @@ elif selected_role in ("Simulasi CAT Sistem BKN (Acak Random)", "Simulasi CAT Si
                     _catat_durasi_butir(curr_q["no"])
                     st.session_state.cat_current_idx = i
                     st.rerun()
-
-# ==============================================================================
-# 9. SKEMA DATABASE ERD, AUDIT LOG & PANDUAN UPLOAD GITHUB/STREAMLIT
-# ==============================================================================
-elif selected_role == "Skema Database ERD & Panduan Deployment":
-    st.title("🗄️ Arsitektur Skema Database Inti (ERD), Audit Log & Panduan Deployment")
-    st.caption("Memastikan seluruh transaksi registrasi, login, bank soal, dan hasil CAT tersimpan permanen di database.")
-
-    tab_erd_sql, tab_audit, tab_panduan = st.tabs([
-        "📐 Skema SQL ERD & Tingkat Soal",
-        "📜 Log Aktivitas Database (Live Audit Trail)",
-        "🚀 Panduan Upload GitHub & Share Streamlit"
-    ])
-
-    with tab_erd_sql:
-        col_e1, col_e2, col_e3 = st.columns(3)
-        for col_box, (lvl_key, lvl_val) in zip([col_e1, col_e2, col_e3], DIFFICULTY_LEVELS.items()):
-            with col_box:
-                st.markdown(f"### `{lvl_val['kode']}`")
-                st.write(f"**{lvl_val['label']}**")
-                st.caption(lvl_val["deskripsi"])
-                st.info(f"Akses Tier: {', '.join(lvl_val['akses_tier'])}")
-
-        base_app_dir = os.path.dirname(os.path.abspath(__file__))
-        sql_file_path = os.path.join(base_app_dir, "docs", "schema_erd_2026.sql")
-        if os.path.exists(sql_file_path):
-            with open(sql_file_path, "r", encoding="utf-8") as f:
-                sql_text = f.read()
-        else:
-            sql_text = "\n".join([
-                "-- SKEMA DATABASE INTI (ERD) SAHABAT TRY OUT CPNS 2026 (KepmenPANRB No. 674/2026)",
-                "CREATE TABLE IF NOT EXISTS users (",
-                "    id INTEGER PRIMARY KEY AUTOINCREMENT,",
-                "    nik TEXT UNIQUE NOT NULL,",
-                "    nama_lengkap TEXT NOT NULL,",
-                "    email TEXT UNIQUE NOT NULL,",
-                "    password_hash TEXT NOT NULL,",
-                "    role_tier TEXT NOT NULL DEFAULT 'Member Gratis',",
-                "    mode_disabilitas TEXT NOT NULL DEFAULT 'Reguler',",
-                "    jenis_formasi TEXT NOT NULL DEFAULT 'Umum',",
-                "    nilai_tpk_kdkmp INTEGER NOT NULL DEFAULT 0,",
-                "    skor_skd_2024 INTEGER NOT NULL DEFAULT 0,",
-                "    status_akun TEXT NOT NULL DEFAULT 'Aktif',",
-                "    created_at TEXT NOT NULL",
-                ");",
-                "",
-                "CREATE TABLE IF NOT EXISTS packages (",
-                "    id INTEGER PRIMARY KEY AUTOINCREMENT,",
-                "    kode_paket TEXT UNIQUE NOT NULL,",
-                "    nama_paket TEXT NOT NULL,",
-                "    kategori_ujian TEXT NOT NULL DEFAULT 'SKD',",
-                "    akses_tier TEXT NOT NULL,",
-                "    jumlah_tryout INTEGER NOT NULL DEFAULT 1,",
-                "    jumlah_soal INTEGER NOT NULL DEFAULT 110,",
-                "    durasi_menit INTEGER NOT NULL DEFAULT 100,",
-                "    harga_rp INTEGER NOT NULL DEFAULT 0,",
-                "    deskripsi_singkat TEXT,",
-                "    status_paket TEXT NOT NULL DEFAULT 'Aktif',",
-                "    created_at TEXT NOT NULL",
-                ");",
-                "",
-                "CREATE TABLE IF NOT EXISTS questions (",
-                "    id INTEGER PRIMARY KEY AUTOINCREMENT,",
-                "    kode_soal TEXT UNIQUE NOT NULL,",
-                "    jenis_tes TEXT NOT NULL,",
-                "    sub_materi TEXT NOT NULL,",
-                "    difficulty_level TEXT NOT NULL DEFAULT 'Intermediate',",
-                "    pertanyaan TEXT NOT NULL,",
-                "    opsi_a TEXT NOT NULL, opsi_b TEXT NOT NULL, opsi_c TEXT NOT NULL, opsi_d TEXT NOT NULL, opsi_e TEXT NOT NULL,",
-                "    bobot_a INTEGER NOT NULL DEFAULT 0, bobot_b INTEGER NOT NULL DEFAULT 0, bobot_c INTEGER NOT NULL DEFAULT 0, bobot_d INTEGER NOT NULL DEFAULT 0, bobot_e INTEGER NOT NULL DEFAULT 0,",
-                "    pembahasan TEXT NOT NULL,",
-                "    status_soal TEXT NOT NULL DEFAULT 'Terbit',",
-                "    created_at TEXT NOT NULL",
-                ");",
-                "",
-                "CREATE TABLE IF NOT EXISTS news_announcements (",
-                "    id INTEGER PRIMARY KEY AUTOINCREMENT,",
-                "    jenis_konten TEXT NOT NULL DEFAULT 'Pengumuman',",
-                "    judul TEXT NOT NULL,",
-                "    ringkasan TEXT NOT NULL,",
-                "    isi_lengkap TEXT NOT NULL,",
-                "    prioritas TEXT NOT NULL DEFAULT 'Normal',",
-                "    penulis_email TEXT NOT NULL,",
-                "    status_tayang TEXT NOT NULL DEFAULT 'Terbit',",
-                "    created_at TEXT NOT NULL",
-                ");",
-                "",
-                "CREATE TABLE IF NOT EXISTS exam_sessions (",
-                "    id INTEGER PRIMARY KEY AUTOINCREMENT,",
-                "    user_nik TEXT NOT NULL,",
-                "    jenis_ujian TEXT NOT NULL,",
-                "    skor_twk INTEGER NOT NULL DEFAULT 0,",
-                "    skor_tiu INTEGER NOT NULL DEFAULT 0,",
-                "    skor_tkp INTEGER NOT NULL DEFAULT 0,",
-                "    skor_skb_murni REAL NOT NULL DEFAULT 0,",
-                "    skor_skb_akhir REAL NOT NULL DEFAULT 0,",
-                "    status_pg TEXT NOT NULL,",
-                "    rekomendasi_ringkas TEXT,",
-                "    waktu_selesai TEXT NOT NULL",
-                ");",
-                "",
-                "CREATE TABLE IF NOT EXISTS exam_session_answers (",
-                "    id INTEGER PRIMARY KEY AUTOINCREMENT,",
-                "    session_id INTEGER NOT NULL,",
-                "    kode_soal TEXT NOT NULL,",
-                "    jawaban_user TEXT NOT NULL,",
-                "    skor_diperoleh INTEGER NOT NULL DEFAULT 0,",
-                "    durasi_detik INTEGER NOT NULL DEFAULT 0,",
-                "    FOREIGN KEY (session_id) REFERENCES exam_sessions(id) ON DELETE CASCADE",
-                ");",
-                "",
-                "CREATE TABLE IF NOT EXISTS audit_logs (",
-                "    id INTEGER PRIMARY KEY AUTOINCREMENT,",
-                "    actor_email TEXT NOT NULL,",
-                "    aksi TEXT NOT NULL,",
-                "    detail TEXT NOT NULL,",
-                "    created_at TEXT NOT NULL",
-                ");"
-            ])
-        st.code(sql_text, language="sql")
-
-    with tab_audit:
-        conn = get_connection()
-        df_logs = pd.read_sql_query("SELECT id, actor_email, aksi, detail, created_at FROM audit_logs ORDER BY id DESC LIMIT 100", conn)
-        conn.close()
-        st.dataframe(df_logs, use_container_width=True, hide_index=True)
-
-    with tab_panduan:
-        panduan_file_path = os.path.join(base_app_dir, "PANDUAN_UPLOAD_GITHUB_STREAMLIT.md")
-        if os.path.exists(panduan_file_path):
-            with open(panduan_file_path, "r", encoding="utf-8") as f:
-                st.markdown(f.read())
-        else:
-            st.markdown("""### 🚀 Panduan Cepat Upload ke GitHub & Share di Streamlit Cloud
-1. Pastikan file utama **`app.py`**, **`config_regulasi.py`**, **`database.py`**, **`cat_engine.py`**, dan **`requirements.txt`** berada di direktori root repositori GitHub.
-2. Buka [share.streamlit.io](https://share.streamlit.io) $\\rightarrow$ **New app** $\\rightarrow$ pilih repositori Anda, branch `main`, dan Main file path `app.py` $\\rightarrow$ klik **Deploy!**""")

@@ -235,7 +235,6 @@ def init_db():
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Aktif', ?)
         """, (*u, now))
 
-    # Pastikan akun Admin Utama selalu memakai kredensial & role yang ditentukan
     cur.execute("""
         UPDATE users SET password_hash = ?, role_tier = 'Admin Utama', status_akun = 'Aktif'
         WHERE email = 'idihermansyah677@gmail.com'
@@ -288,7 +287,6 @@ def init_db():
 
     # Seeding Bank Soal Berstandar KepmenPANRB No. 674 Tahun 2026
     seed_questions = [
-        # TWK
         ("TWK-2026-001", "TWK", "Bahasa Indonesia", "Basic / Standard",
          "Cermati kalimat berikut: 'Digitalisasi pelayanan publik di instansi daerah terus diakselerasi guna meminimalisir praktik maladministrasi.' Perbaikan kata tidak baku sesuai EYD V adalah...",
          "Mengubah 'meminimalisir' menjadi 'meminimalkan'", "Mengubah 'diakselerasi' menjadi 'di akselerasi'",
@@ -316,8 +314,6 @@ def init_db():
          "Menyeragamkan seluruh adat istiadat lokal agar selaras dengan budaya nasional",
          "Menunda layanan administrasi bagi warga yang belum fasih berbahasa Indonesia", 5, 0, 0, 0, 0,
          "Nasionalisme ASN diwujudkan dengan penghargaan terhadap keberagaman serta pelayanan adil demi persatuan dan kesatuan bangsa."),
-
-        # TIU
         ("TIU-2026-001", "TIU", "Verbal - Penalaran Induktif", "HOTS & FR",
          "Data evaluasi layanan terpadu selama empat triwulan menunjukkan bahwa setiap kali waktu antrean digital dipangkas di bawah 10 menit, indeks kepuasan masyarakat naik rata-rata 14% dan pengaduan turun 35%. Generalisasi induktif yang paling berpeluang benar adalah...",
          "Efisiensi waktu tunggu layanan digital berkorelasi positif dengan peningkatan kepuasan masyarakat",
@@ -325,7 +321,7 @@ def init_db():
          "Indeks kepuasan masyarakat pasti mencapai 100% apabila antrean ditiadakan sepenuhnya",
          "Penambahan loket fisik tidak lagi diperlukan di seluruh instansi pemerintah daerah",
          "Pengaduan masyarakat tidak pernah terjadi pada instansi yang sudah memiliki aplikasi digital", 5, 0, 0, 0, 0,
-         "Penalaran induktif merumuskan generalisasi yang paling berpeluang benar berdasarkan tren data empiris tanpa klaim absolut ('seluruh'/'pasti')."),
+         "Penalaran induktif merumuskan generalisasi yang paling berpeluang benar berdasarkan tren data empiris tanpa klaim absolut."),
         ("TIU-2026-002", "TIU", "Verbal - Silogisme", "Intermediate",
          "Semua peserta seleksi CPNS yang lolos ke tahap SKB telah memenuhi Nilai Ambang Batas SKD. Sebagian pelamar formasi Pranata Komputer tidak memenuhi Nilai Ambang Batas SKD. Simpulan yang paling tepat adalah...",
          "Sebagian pelamar formasi Pranata Komputer tidak lolos ke tahap SKB",
@@ -346,8 +342,6 @@ def init_db():
          "Lima berkas usulan (P, Q, R, S, T) diverifikasi berurutan. Q diperiksa sebelum R tetapi setelah P. S diperiksa tepat sebelum T, dan T diperiksa sebelum P. Berkas yang diperiksa pada urutan ketiga adalah...",
          "P", "S", "T", "Q", "R", 5, 0, 0, 0, 0,
          "Urutan logis dari awal ke akhir: S -> T -> P -> Q -> R. Dengan demikian berkas urutan ketiga adalah P."),
-
-        # TKP (Bobot berjenjang lengkap 5, 4, 3, 2, 1; kosong = 0)
         ("TKP-2026-001", "TKP", "Anti Radikalisme", "HOTS & FR",
          "Dalam grup komunikasi internal unit kerja, seorang rekan membagikan tautan berisi narasi ekstrem yang mendiskreditkan kelompok masyarakat tertentu serta mengajak menolak kebijakan resmi negara. Sikap Anda sebagai ASN adalah...",
          "Mengingatkan secara santun dan objektif di grup agar menjaga netralitas ruang kerja dari paham intoleran serta melaporkannya kepada pimpinan unit sesuai prosedur",
@@ -380,8 +374,6 @@ def init_db():
          "Membiarkan masing-masing anggota menyusun laporan dengan formatnya sendiri",
          "Mengajukan perpanjangan tenggat waktu laporan kepada pimpinan", 5, 4, 3, 2, 1,
          "Profesionalisme dan jejaring kerja diwujudkan melalui kepemimpinan kolaboratif yang menyatukan perbedaan demi target organisasi (Skor 5)."),
-
-        # SKB
         ("SKB-2026-001", "SKB", "Tata Kelola TI & Keamanan Siber", "Intermediate",
          "Dalam standar manajemen keamanan informasi ISO/IEC 27001 pada instansi pemerintahan, prinsip yang menjamin bahwa data dan informasi hanya dapat diakses oleh pihak yang memiliki otorisasi sah adalah...",
          "Confidentiality (Kerahasiaan)", "Integrity (Keutuhan)", "Availability (Ketersediaan)",
@@ -448,7 +440,6 @@ def register_new_user(nama, email, password, no_hp, instansi, role_tier, mode_di
     if len(password) < 6:
         return False, "Kata sandi minimal 6 karakter."
 
-    # Generate Kode ID Peserta Internal otomatis tanpa meminta NIK KTP user
     auto_participant_id = f"USR-{datetime.now().strftime('%Y%m%d')}-{random.randint(1000, 9999)}"
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     try:
@@ -527,7 +518,6 @@ def get_randomized_exam_questions(mode_ujian: str, seed_val: int, limit_soal: in
             {"text": q["opsi_d"], "score": int(q["bobot_d"])},
             {"text": q["opsi_e"], "score": int(q["bobot_e"])},
         ]
-        # Acak posisi opsi A-E secara independen per nomor soal
         rng.shuffle(raw_opts)
         opts_dict = {labels[i]: raw_opts[i] for i in range(5)}
         formatted_questions.append({
