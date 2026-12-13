@@ -178,15 +178,17 @@ if selected_role == "Portal Umum & Katalog Paket":
     p_cols = st.columns(len(df_pkgs)) if not df_pkgs.empty else st.columns(1)
     for idx, p in df_pkgs.iterrows():
         with p_cols[idx]:
-            is_gold = "Gold" in p["akses_tier"]
+            is_gold = "Gold" in str(p.get("akses_tier", ""))
             css_cls = "pkg-card pkg-card-gold" if is_gold else "pkg-card"
-            harga_txt = "GRATIS" if p["harga_rp"] == 0 else f"Rp {p['harga_rp']:,}".replace(",", ".")
+            harga_val = int(p.get("harga_rp", 0) or 0)
+            harga_txt = "GRATIS" if harga_val == 0 else f"Rp {harga_val:,}".replace(",", ".")
+            desk_txt = p.get("deskripsi_singkat") or p.get("deskripsi") or f"Simulasi CAT {p.get('jumlah_soal', 110)} Soal • {p.get('durasi_menit', 100)} Menit"
             st.markdown(f"""
             <div class="{css_cls}">
-                <span style="font-size:11px; font-weight:800; color:#0284C7;">{p['akses_tier'].upper()}</span>
-                <h4 style="margin:6px 0; color:#0F172A;">{p['nama_paket']}</h4>
+                <span style="font-size:11px; font-weight:800; color:#0284C7;">{str(p.get('akses_tier', 'Member')).upper()}</span>
+                <h4 style="margin:6px 0; color:#0F172A;">{p.get('nama_paket', 'Paket Try Out')}</h4>
                 <h2 style="margin:6px 0; color:#0F2942;">{harga_txt}</h2>
-                <p style="font-size:12px; color:#475569;">{p['deskripsi_singkat']}</p>
+                <p style="font-size:12px; color:#475569;">{desk_txt}</p>
             </div>
             """, unsafe_allow_html=True)
 

@@ -160,152 +160,115 @@ def init_db():
     );
     """)
 
-    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    # Auto-migrasi kolom jika database lama sudah ada di server (mencegah KeyError)
+    cur.execute("PRAGMA table_info(packages)")
+    pkg_cols = [r[1] for r in cur.fetchall()]
+    for col, ddl in [
+        ("kategori_ujian", "TEXT NOT NULL DEFAULT 'SKD'"),
+        ("jumlah_soal", "INTEGER NOT NULL DEFAULT 110"),
+        ("durasi_menit", "INTEGER NOT NULL DEFAULT 100"),
+        ("harga_rp", "INTEGER NOT NULL DEFAULT 0"),
+        ("deskripsi_singkat", "TEXT NOT NULL DEFAULT 'Paket Simulasi CAT CPNS 2026'"),
+        ("status_paket", "TEXT NOT NULL DEFAULT 'Aktif'"),
+    ]:
+        if col not in pkg_cols:
+            cur.execute(f"ALTER TABLE packages ADD COLUMN {col} {ddl}")
 
-    # Seed Akun Awal Admin Utama (idihermansyah677@gmail.com / Ped2nncdba*) & Demo Role
-    cur.execute("SELECT COUNT(*) FROM users WHERE email = 'idihermansyah677@gmail.com'")
-    if cur.fetchone()[0] == 0:
-        seed_users = [
-            ("ADM-2026-0001", "Idi Hermansyah (Admin Utama)", "idihermansyah677@gmail.com", hash_password("Ped2nncdba*"), "081200000001", "Pusat Sistem BKN / Admin", "Admin Utama", "Reguler (100m SKD / 90m SKB)", "Umum", 0, 0, "Aktif", now),
-            ("OPR-2026-0002", "Budi Santoso, M.Kom (Operator)", "operator@sahabatcpns.id", hash_password("Operator2026!"), "081200000002", "Tim Kurikulum CAT", "Member Operator", "Reguler (100m SKD / 90m SKB)", "Umum", 0, 0, "Aktif", now),
-            ("USR-2026-1001", "Rizky Pratama, S.Kom", "rizky.gold@gmail.com", hash_password("Member123!"), "081311112222", "Kementerian Keuangan", "Member Gold (SKD & SKB)", "Reguler (100m SKD / 90m SKB)", "Umum", 0, 432, "Aktif", now),
-            ("USR-2026-1002", "Siti Aisyah, S.E.", "siti.skd@gmail.com", hash_password("Member123!"), "081333334444", "Kementerian PANRB", "Member Premium SKD", "Reguler (100m SKD / 90m SKB)", "Umum", 0, 0, "Aktif", now),
-            ("USR-2026-1003", "Ahmad Fauzi, S.Pi.", "ahmad.skb@gmail.com", hash_password("Member123!"), "081355556666", "Kementerian Kelautan & Perikanan", "Member Premium SKB", "Reguler (100m SKD / 90m SKB)", "KDKMP / KNMP", 128, 410, "Aktif", now),
-            ("USR-2026-1004", "Nadia Putri", "nadia.gratis@gmail.com", hash_password("Member123!"), "081377778888", "Pemerintah Provinsi", "Member Gratis", "Disabilitas Netra (130m SKD / 120m SKB)", "Umum", 0, 0, "Aktif", now),
-        ]
-        cur.executemany("""
+    cur.execute("PRAGMA table_info(users)")
+    usr_cols = [r[1] for r in cur.fetchall()]
+    for col, ddl in [
+        ("password_hash", "TEXT NOT NULL DEFAULT ''"),
+        ("no_hp", "TEXT DEFAULT ''"),
+        ("instansi_tujuan", "TEXT DEFAULT 'Umum / Instansi Pusat'"),
+        ("last_login", "TEXT DEFAULT NULL"),
+        ("draft_cat_json", "TEXT DEFAULT NULL"),
+    ]:
+        if col not in usr_cols:
+            cur.execute(f"ALTER TABLE users ADD COLUMN {col} {ddl}")
+
+    cur.execute("PRAGMA table_info(questions)")
+    q_cols = [r[1] for r in cur.fetchall()]
+    for col, ddl in [
+        ("status_soal", "TEXT NOT NULL DEFAULT 'Terbit'"),
+        ("created_by", "TEXT DEFAULT 'idihermansyah677@gmail.com'"),
+        ("difficulty_level", "TEXT NOT NULL DEFAULT 'Basic / Standard'"),
+    ]:
+        if col not in q_cols:
+            cur.execute(f"ALTER TABLE questions ADD COLUMN {col} {ddl}")
+
+    cur.execute("PRAGMA table_info(exam_sessions)")
+    sess_cols = [r[1] for r in cur.fetchall()]
+    if "rekomendasi_ringkas" not in sess_cols:
+        cur.execute("ALTER TABLE exam_sessions ADD COLUMN rekomendasi_ringkas TEXT DEFAULT ''")
+
+    # Seeding akun awal Admin Utama, Member Demo, Paket, Berita & Contoh Soal jika masih kosong
+    now_seed = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    seed_users = [
+        ("ADM-2026-001", "Idi Hermansyah (Admin Utama)", "idihermansyah677@gmail.com", hash_password("Ped2nncdba*"), "081200000001", "Admin Sistem Pusat", "Admin Utama", "Reguler (100m SKD / 90m SKB)", "Umum", 0, 0),
+        ("OPR-2026-001", "Operator Bank Soal", "operator@sahabatcpns.id", hash_password("Operator123!"), "081200000002", "Tim Kurikulum CAT", "Member Operator", "Reguler (100m SKD / 90m SKB)", "Umum", 0, 0),
+        ("USR-2026-001", "Rizky Pratama (Gold VIP)", "rizky.gold@gmail.com", hash_password("Member123!"), "081211112222", "Kementerian Keuangan", "Member Gold (SKD & SKB)", "Reguler (100m SKD / 90m SKB)", "Umum", 0, 432),
+        ("USR-2026-002", "Siti Aminah (Premium SKD)", "siti.skd@gmail.com", hash_password("Member123!"), "081233334444", "Kementerian Hukum", "Member Premium SKD", "Reguler (100m SKD / 90m SKB)", "Umum", 0, 0),
+        ("USR-2026-003", "Ahmad Fauzi (Premium SKB)", "ahmad.skb@gmail.com", hash_password("Member123!"), "081255556666", "Kementerian Koperasi", "Member Premium SKB", "Reguler (100m SKD / 90m SKB)", "KDKMP / KNMP", 130, 0),
+        ("USR-2026-004", "Nadia Putri (Gratis)", "nadia.gratis@gmail.com", hash_password("Member123!"), "081277778888", "Pemerintah Daerah", "Member Gratis", "Reguler (100m SKD / 90m SKB)", "Umum", 0, 0),
+    ]
+    for u in seed_users:
+        cur.execute("""
             INSERT OR IGNORE INTO users (
                 nik, nama_lengkap, email, password_hash, no_hp, instansi_tujuan,
-                role_tier, mode_disabilitas, jenis_formasi, nilai_tpk_kdkmp,
-                skor_skd_2024, status_akun, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """, seed_users)
+                role_tier, mode_disabilitas, jenis_formasi, nilai_tpk_kdkmp, skor_skd_2024, status_akun, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Aktif', ?)
+        """, (*u, now_seed))
 
-    # Seed Paket Try Out Default
     cur.execute("SELECT COUNT(*) FROM packages")
     if cur.fetchone()[0] == 0:
-        seed_packages = [
-            ("PKT-GRATIS-01", "Paket Pengenalan CAT Dasar (1x TO 110 Soal + Simulasi Kilat 10 Soal)", "SKD", "Member Gratis", 110, 100, 0, "1 Try Out SKD Dasar (110 Soal • 100 Menit) + Simulasi Kilat (10 Soal • 10 Menit) level Basic / Standard.", "Aktif", now),
-            ("PKT-PREM-SKD", "Paket Premium SKD 2026 (5x Try Out 110 Soal Intermediate)", "SKD", "Member Premium SKD", 110, 100, 99000, "5 Try Out SKD Intermediate (110 Soal • 100 Menit) + Simulasi Kilat 10 Soal + Evaluasi Skor SKD 2024.", "Aktif", now),
-            ("PKT-PREM-SKB", "Paket Premium SKB Formasi (5x Try Out 100 Soal Intermediate)", "SKB_100", "Member Premium SKB", 100, 90, 119000, "5 Try Out SKB Intermediate (100 Soal • 90 Menit / 80 Soal Hitungan) + Kalkulator Afirmasi +10%.", "Aktif", now),
-            ("PKT-GOLD-VIP", "Paket Gold VIP All-In-One (10x SKD HOTS & FR + 5x SKB HOTS & FR)", "BUNDLING_GOLD", "Member Gold (SKD & SKB)", 110, 100, 179000, "10 Try Out SKD HOTS & FR (110 Soal • 100 Menit) + 5 Try Out SKB HOTS & FR (100 Soal • 90 Menit) + Mentoring.", "Aktif", now),
+        seed_pkgs = [
+            ("PKT-GRATIS", "Paket Member Gratis (Dasar)", "SKD", "Member Gratis", 110, 100, 0, "1 Try Out SKD 110 Soal (100 Menit) + Simulasi Kilat 10 Soal tingkat Basic / Standard."),
+            ("PKT-PREM-SKD", "Paket Member Premium SKD", "SKD", "Member Premium SKD", 110, 100, 99000, "5 Try Out SKD 110 Soal (100 Menit) tingkat Intermediate + Evaluator Skor SKD 2024."),
+            ("PKT-PREM-SKB", "Paket Member Premium SKB", "SKB_100", "Member Premium SKB", 100, 90, 119000, "5 Try Out SKB 100 Soal (90 Menit) tingkat Intermediate + Simulator Afirmasi +10% KDKMP/KNMP."),
+            ("PKT-GOLD-VIP", "Paket Member Gold (SKD & SKB)", "BUNDLING_GOLD", "Member Gold (SKD & SKB)", 110, 100, 179000, "10 Try Out SKD HOTS & FR (110 Soal) + 5 Try Out SKB HOTS & FR (100 Soal) + Simulasi Kilat."),
         ]
-        cur.executemany("""
-            INSERT INTO packages (
-                kode_paket, nama_paket, kategori_ujian, akses_tier, jumlah_soal,
-                durasi_menit, harga_rp, deskripsi_singkat, status_paket, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """, seed_packages)
+        for p in seed_pkgs:
+            cur.execute("""
+                INSERT OR IGNORE INTO packages (
+                    kode_paket, nama_paket, kategori_ujian, akses_tier, jumlah_soal,
+                    durasi_menit, harga_rp, deskripsi_singkat, status_paket, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Aktif', ?)
+            """, (*p, now_seed))
 
-    # Seed Berita & Pengumuman Resmi CPNS 2026
     cur.execute("SELECT COUNT(*) FROM news_announcements")
     if cur.fetchone()[0] == 0:
-        seed_news = [
-            ("Pengumuman", "Penerapan Resmi KepmenPANRB No. 674 Tahun 2026 pada Sistem CAT", "Seluruh simulasi SKD & SKB telah disesuaikan dengan matriks sub-materi 2026.", "Berdasarkan Keputusan Menteri PANRB Nomor 674 Tahun 2026, materi SKD terdiri atas 110 soal (TWK 30 termasuk Bahasa Indonesia, TIU 35 termasuk Penalaran Induktif, dan TKP 45 termasuk Anti Radikalisme) dengan durasi 100 menit (130 menit bagi disabilitas sensorik netra).", "Penting", "idihermansyah677@gmail.com", "Terbit", now),
-            ("Berita", "Ketentuan Afirmasi +10% SKB bagi Pelamar SDM KDKMP & KNMP", "Pelamar Koperasi Desa Merah Putih & Kampung Nelayan Merah Putih berhak atas tambahan skor.", "Sesuai Diktum G.6 dan G.7 KepmenPANRB 674/2026, pelamar KDKMP dan KNMP yang memiliki nilai Tes Potensi Kognitif (TPK) >= 120 memperoleh tambahan nilai sebesar 10% dari nilai maksimal SKB.", "Normal", "idihermansyah677@gmail.com", "Terbit", now),
-        ]
-        cur.executemany("""
-            INSERT INTO news_announcements (
-                jenis_konten, judul, ringkasan, isi_lengkap, prioritas, penulis_email, status_tayang, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        """, seed_news)
+        cur.execute("""
+            INSERT INTO news_announcements (jenis_konten, judul, ringkasan, isi_lengkap, prioritas, penulis_email, status_tayang, created_at)
+            VALUES (
+                'Pengumuman',
+                'Penerapan Standar CAT KepmenPANRB Nomor 674 Tahun 2026',
+                'Simulasi SKD 110 Soal (TWK Bahasa Indonesia, TIU Penalaran Induktif, TKP Anti Radikalisme) & SKB 80/100 Soal telah aktif.',
+                'Seluruh paket Try Out telah disesuaikan dengan Keputusan Menteri PANRB Nomor 674 Tahun 2026, mencakup durasi 100 menit (130 menit disabilitas netra) dan afirmasi +10% SKB bagi pelamar SDM KDKMP/KNMP dengan TPK >= 120.',
+                'Penting',
+                'idihermansyah677@gmail.com',
+                'Terbit',
+                ?
+            )
+        """, (now_seed,))
 
-    # Seed Bank Soal Berkualitas (TWK, TIU, TKP, SKB)
     cur.execute("SELECT COUNT(*) FROM questions")
     if cur.fetchone()[0] == 0:
-        seed_questions = [
-            ("Q-TWK-001", "TWK", "Bahasa Indonesia", "Basic / Standard",
-             "Perbaikan penulisan kata tidak baku pada kalimat 'Instansi pemerintah terus meminimalisir praktik maladministrasi' sesuai EYD V adalah...",
-             "Mengubah 'meminimalisir' menjadi 'meminimalkan'",
-             "Mengubah 'maladministrasi' menjadi 'mal-administrasi'",
-             "Mengubah 'praktik' menjadi 'praktek'",
-             "Mengubah 'instansi' menjadi 'instasi'",
-             "Mengubah 'pemerintah' menjadi 'pemerintahan'",
-             5, 0, 0, 0, 0,
-             "Kata serapan berakhiran -isir tidak baku dalam bahasa Indonesia; bentuk bakunya adalah 'meminimalkan'.", "Terbit", "idihermansyah677@gmail.com", now),
-            ("Q-TWK-002", "TWK", "Empat Konsensus Kebangsaan", "Intermediate",
-             "Lembaga negara yang berwenang memutus sengketa kewenangan lembaga negara yang kewenangannya diberikan oleh UUD NRI Tahun 1945 adalah...",
-             "Mahkamah Agung", "Mahkamah Konstitusi", "Komisi Yudisial", "Majelis Permusyawaratan Rakyat", "Dewan Perwakilan Daerah",
-             0, 5, 0, 0, 0,
-             "Pasal 24C ayat (1) UUD NRI Tahun 1945 menegaskan Mahkamah Konstitusi berwenang memutus sengketa kewenangan lembaga negara.", "Terbit", "idihermansyah677@gmail.com", now),
-            ("Q-TWK-003", "TWK", "Integritas", "HOTS & FR",
-             "Seorang pejabat pembuat komitmen menolak gratifikasi berupa paket wisata keluarga dari vendor pemenang tender dan melaporkannya ke KPK dalam 7 hari kerja. Tindakan ini mencerminkan dimensi integritas...",
-             "Kepatuhan administratif semata", "Keselarasan prinsip kejujuran, keteguhan moral, dan akuntabilitas publik", "Loyalitas terhadap rekan kerja", "Efisiensi anggaran negara", "Kewaspadaan terhadap sanksi mutasi",
-             0, 5, 0, 0, 0,
-             "Integritas ASN diukur dari keselarasan pikiran, perkataan, dan tindakan berlandaskan kejujuran serta keteguhan moral.", "Terbit", "idihermansyah677@gmail.com", now),
-            ("Q-TIU-001", "TIU", "Verbal - Silogisme", "Basic / Standard",
-             "Semua ASN wajib menjunjung tinggi netralitas. Sebagian peserta rapat adalah ASN. Simpulan yang paling tepat adalah...",
-             "Semua peserta rapat wajib menjunjung tinggi netralitas.",
-             "Sebagian peserta rapat wajib menjunjung tinggi netralitas.",
-             "Tidak ada peserta rapat yang merupakan ASN.",
-             "Semua yang menjunjung netralitas adalah peserta rapat.",
-             "Sebagian ASN tidak wajib menjunjung tinggi netralitas.",
-             0, 5, 0, 0, 0,
-             "Premis mayor universal (Semua A adalah B) + Premis minor partikular (Sebagian C adalah A) menghasilkan simpulan partikular (Sebagian C adalah B).", "Terbit", "idihermansyah677@gmail.com", now),
-            ("Q-TIU-002", "TIU", "Verbal - Penalaran Induktif", "HOTS & FR",
-             "Selama 4 triwulan, setiap kali layanan digital memangkas waktu antrean di bawah 10 menit, indeks kepuasan masyarakat naik 14%. Generalisasi induktif yang paling berpeluang benar adalah...",
-             "Seluruh keluhan masyarakat hanya disebabkan antrean fisik.",
-             "Efisiensi waktu tunggu layanan digital berkorelasi positif dengan peningkatan kepuasan publik.",
-             "Loket fisik harus ditutup di seluruh instansi.",
-             "Kepuasan masyarakat pasti 100% jika tanpa antrean.",
-             "Layanan non-digital tidak pernah memuaskan masyarakat.",
-             0, 5, 0, 0, 0,
-             "Penalaran induktif menarik generalisasi probabilistik yang paling didukung pola data empiris tanpa melebih-lebihkan klaim.", "Terbit", "idihermansyah677@gmail.com", now),
-            ("Q-TIU-003", "TIU", "Numerik - Deret Angka", "Intermediate",
-             "Tentukan suku berikutnya dari barisan bilangan: 3, 8, 15, 24, 35, ...",
-             "44", "46", "48", "50", "52",
-             0, 0, 5, 0, 0,
-             "Pola selisih bertingkat: +5, +7, +9, +11, sehingga suku berikutnya 35 + 13 = 48.", "Terbit", "idihermansyah677@gmail.com", now),
-            ("Q-TKP-001", "TKP", "Anti Radikalisme", "HOTS & FR",
-             "Rekan kerja membagikan tautan berisi ajakan menolak dasar negara dan mendiskreditkan kelompok tertentu di grup internal kantor. Sikap Anda sebagai ASN adalah...",
-             "Mengingatkan secara santun bahwa ruang kerja harus netral dari paham intoleran serta melaporkannya ke pimpinan unit.",
-             "Diam saja agar tidak memperpanjang konflik di grup.",
-             "Langsung keluar dari grup tanpa memberikan tanggapan.",
-             "Membalas dengan nada marah agar rekan tersebut malu.",
-             "Meneruskan pesan tersebut ke grup lain untuk meminta pendapat.",
-             5, 2, 3, 1, 1,
-             "Opsi A bernilai 5 karena menunjukkan ketegasan menolak radikalisme secara santun, objektif, dan sesuai jalur organisasi.", "Terbit", "idihermansyah677@gmail.com", now),
-            ("Q-TKP-002", "TKP", "Pelayanan Publik", "Basic / Standard",
-             "Seorang lansia kebingungan mengisi formulir pendaftaran layanan daring di loket pelayanan Anda sementara antrean cukup panjang. Tindakan terbaik Anda adalah...",
-             "Memandu dengan ramah langkah pengisian secara singkat sambil tetap menjaga kelancaran antrean.",
-             "Memintanya pulang dan meminta bantuan keluarganya di rumah.",
-             "Menyuruhnya membaca papan petunjuk di dinding ruang tunggu.",
-             "Mengabaikannya agar antrean di belakang tidak protes.",
-             "Mengambil alih seluruh berkas tanpa menjelaskan prosedurnya.",
-             5, 1, 2, 1, 3,
-             "Pelayanan publik menuntut sikap ramah, cekatan, solutif, dan inklusif terhadap kelompok rentan.", "Terbit", "idihermansyah677@gmail.com", now),
-            ("Q-TKP-003", "TKP", "Adaptasi TIK", "Intermediate",
-             "Instansi Anda menerapkan aplikasi persuratan elektronik baru yang belum dikuasai oleh beberapa pegawai senior di divisi Anda. Sikap Anda adalah...",
-             "Menginisiasi sesi berbagi praktik singkat dan membuat panduan ringkas agar seluruh tim dapat beradaptasi.",
-             "Fokus menyelesaikan pekerjaan sendiri karena bukan tugas bagian TI.",
-             "Tetap menggunakan surat kertas agar tidak repot belajar sistem baru.",
-             "Mengeluhkan aplikasi baru tersebut kepada pimpinan.",
-             "Menunggu pelatihan resmi tahun depan sebelum menggunakannya.",
-             5, 2, 1, 1, 2,
-             "Adaptasi TIK mencerminkan pemanfaatan teknologi secara bijak serta kolaborasi mendorong transformasi digital unit.", "Terbit", "idihermansyah677@gmail.com", now),
-            ("Q-SKB-001", "SKB", "Kompetensi Bidang - Sistem Informasi & Basis Data", "Intermediate",
-             "Dalam perancangan basis data relasional, properti transaksi yang menjamin bahwa seluruh operasi dalam satu transaksi berhasil sepenuhnya atau dibatalkan seluruhnya (rollback) adalah...",
-             "Atomicity", "Consistency", "Isolation", "Durability", "Availability",
-             5, 0, 0, 0, 0,
-             "Atomicity pada prinsip ACID memastikan transaksi bersifat 'all-or-nothing'.", "Terbit", "idihermansyah677@gmail.com", now),
-            ("Q-SKB-002", "SKB", "Kompetensi Bidang - Tata Kelola & Regulasi ASN", "HOTS & FR",
-             "Berdasarkan prinsip sistem merit dalam manajemen ASN, kebijakan pengangkatan dan pengembangan karier pegawai wajib didasarkan pada...",
-             "Kualifikasi, kompetensi, dan kinerja secara adil dan wajar tanpa diskriminasi",
-             "Senioritas masa kerja dan kedekatan struktural",
-             "Rekomendasi pejabat pembina kepegawaian semata",
-             "Latar belakang asal daerah dan alumni perguruan tinggi",
-             "Kuota rotasi tahunan tanpa evaluasi kinerja",
-             5, 0, 0, 0, 0,
-             "Sistem merit menekankan kualifikasi, kompetensi, dan kinerja secara objektif dan non-diskriminatif.", "Terbit", "idihermansyah677@gmail.com", now),
+        seed_qs = [
+            ("Q-TWK-001", "TWK", "Bahasa Indonesia", "Basic / Standard", "Penulisan kata baku sesuai EYD V pada kalimat berikut adalah...", "Analisis", "Analisa", "Sistim", "Aktifitas", "Apotik", 5, 0, 0, 0, 0, "Menurut KBBI & EYD V, bentuk baku adalah 'analisis'."),
+            ("Q-TWK-002", "TWK", "Empat Konsensus Kebangsaan", "Intermediate", "Lembaga negara yang berwenang memutus sengketa kewenangan lembaga negara menurut UUD NRI 1945 adalah...", "Mahkamah Konstitusi", "Mahkamah Agung", "Komisi Yudisial", "MPR", "DPD", 5, 0, 0, 0, 0, "Pasal 24C ayat (1) UUD NRI 1945 memberikan kewenangan tersebut kepada Mahkamah Konstitusi."),
+            ("Q-TIU-001", "TIU", "Verbal - Penalaran Induktif", "HOTS & FR", "Jika waktu tunggu layanan digital dipangkas di bawah 10 menit, indeks kepuasan naik 14%. Generalisasi yang paling berpeluang benar adalah...", "Efisiensi waktu tunggu digital berkorelasi positif dengan kepuasan publik.", "Semua keluhan pasti hilang.", "Loket fisik tidak berguna.", "Kepuasan selalu 100%.", "Hanya layanan digital yang baik.", 5, 0, 0, 0, 0, "Penalaran induktif menarik kecenderungan umum tanpa klaim mutlak di luar data."),
+            ("Q-TKP-001", "TKP", "Anti Radikalisme", "HOTS & FR", "Rekan kerja membagikan tautan intoleran di grup dinas. Sikap profesional Anda sebagai ASN adalah...", "Mengingatkan secara santun agar grup tetap netral dan melaporkan ke pimpinan unit.", "Diam saja agar tidak ribut.", "Langsung keluar grup tanpa penjelasan.", "Membalas dengan kemarahan di grup.", "Meneruskan pesan ke grup lain.", 5, 3, 2, 1, 1, "ASN wajib menjaga netralitas, menolak radikalisme, dan menempuh jalur pelaporan berjenjang."),
+            ("Q-SKB-001", "SKB", "Kompetensi Bidang Jabatan", "Intermediate", "Dalam manajemen layanan TI berbasis ITIL v4, praktik yang berfokus memulihkan layanan normal secepat mungkin saat terjadi gangguan adalah...", "Incident Management", "Problem Management", "Change Enablement", "Service Level Management", "Capacity Management", 5, 0, 0, 0, 0, "Incident Management bertujuan meminimalkan dampak gangguan dengan memulihkan layanan secepat mungkin."),
         ]
-        cur.executemany("""
-            INSERT INTO questions (
-                kode_soal, jenis_tes, sub_materi, difficulty_level, pertanyaan,
-                opsi_a, opsi_b, opsi_c, opsi_d, opsi_e,
-                bobot_a, bobot_b, bobot_c, bobot_d, bobot_e,
-                pembahasan, status_soal, created_by, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """, seed_questions)
+        for sq in seed_qs:
+            cur.execute("""
+                INSERT OR IGNORE INTO questions (
+                    kode_soal, jenis_tes, sub_materi, difficulty_level, pertanyaan,
+                    opsi_a, opsi_b, opsi_c, opsi_d, opsi_e,
+                    bobot_a, bobot_b, bobot_c, bobot_d, bobot_e,
+                    pembahasan, status_soal, created_by, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Terbit', 'idihermansyah677@gmail.com', ?)
+            """, (*sq, now_seed))
 
     conn.commit()
     conn.close()
@@ -318,14 +281,14 @@ def authenticate_user(email: str, raw_password: str):
     row = cur.fetchone()
     if not row:
         conn.close()
-        return None, "Email tidak terdaftar di sistem."
+        return None, "Email tidak ditemukan di database."
     user = dict(row)
     if user["status_akun"] != "Aktif":
         conn.close()
         return None, "Akun Anda berstatus Nonaktif. Hubungi Admin/Operator."
     if user["password_hash"] != hash_password(raw_password):
         conn.close()
-        return None, "Kata sandi yang Anda masukkan salah."
+        return None, "Kata sandi tidak sesuai."
 
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     cur.execute("UPDATE users SET last_login = ? WHERE id = ?", (now, user["id"]))
