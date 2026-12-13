@@ -15,20 +15,20 @@ from database import (
 from cat_engine import hitung_hasil_skd, hitung_hasil_skb
 
 # ==============================================================================
-# INISIALISASI HALAMAN & DATABASE PERMANEN
+# 6.1 INISIALISASI HALAMAN & DATABASE PERMANEN (SQLITE WAL MODE)
 # ==============================================================================
 st.set_page_config(
     page_title="Sahabat Try Out CPNS 2026 — Simulasi CAT BKN",
     page_icon="🏛️",
     layout="wide",
-    initial_sidebar_state="expanded"
+    initial_sidebar_state="collapsed"
 )
 
 init_db()
 
 # ==============================================================================
-# CUSTOM CSS GLASSMORPHISM & ELEGAN PROFESIONAL (PLUS JAKARTA SANS + INTER)
-# Palet: Deep Navy #0A192F | Indigo #4F46E5 | Gold #F59E0B | Teal #0D9488
+# 6.2 CUSTOM CSS GLASSMORPHISM & ELEGAN PROFESIONAL (PLUS JAKARTA SANS + INTER)
+# Palet Resmi: Deep Navy #0A192F | Indigo #4F46E5 | Gold #F59E0B | Teal #0D9488
 # ==============================================================================
 st.markdown("""
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -49,12 +49,8 @@ st.markdown("""
         letter-spacing: -0.02em;
     }
     .main { background-color: #F8FAFC; }
-    [data-testid="stSidebar"] {
-        background: linear-gradient(180deg, #0A192F 0%, #112240 100%);
-        border-right: 1px solid rgba(245, 158, 11, 0.25);
-    }
-    [data-testid="stSidebar"] * {
-        color: #F8FAFC !important;
+    [data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"] {
+        display: none !important;
     }
     .glass-topbar {
         background: rgba(255, 255, 255, 0.94);
@@ -160,53 +156,61 @@ if "low_bandwidth_mode" not in st.session_state:
 active_user = st.session_state.get("authenticated_user", None)
 
 # ==============================================================================
-# SIDEBAR NAVIGASI BERBASIS RBAC (BERSIH PASCA-LOGIN)
+# 6.3 NAVIGASI HORIZONTAL BERSIH BERBASIS RBAC + OPTIMASI JARINGAN LEMAH
 # ==============================================================================
-with st.sidebar:
-    st.markdown("### 🏛️ Sahabat Try Out CPNS")
-    st.caption("Standar KepmenPANRB No. 674 Tahun 2026")
-    st.divider()
-
-    if active_user is None:
-        st.info("👋 **Mode Pengunjung (Belum Login)**\nSilakan masuk atau daftar akun untuk menyimpan progres Try Out secara permanen.")
-        menu_options = [
-            "Portal Umum & Katalog Paket",
-            "Login & Registrasi Member",
-            "Simulasi CAT Sistem BKN (Uji Coba)"
-        ]
+if active_user is None:
+    menu_options = [
+        "Portal Umum & Katalog Paket",
+        "Login & Registrasi Member",
+        "Simulasi CAT Sistem BKN (Uji Coba)"
+    ]
+else:
+    role_now = active_user["role_tier"]
+    if role_now == "Member Gratis":
+        menu_options = ["Dashboard Member Gratis", "Simulasi CAT Sistem BKN (Acak Random)"]
+    elif role_now == "Member Premium SKD":
+        menu_options = ["Dashboard Member Premium SKD", "Simulasi CAT Sistem BKN (Acak Random)"]
+    elif role_now == "Member Premium SKB":
+        menu_options = ["Dashboard Member Premium SKB", "Simulasi CAT Sistem BKN (Acak Random)"]
+    elif role_now == "Member Gold (SKD & SKB)":
+        menu_options = ["Dashboard Member Gold (SKD & SKB)", "Simulasi CAT Sistem BKN (Acak Random)"]
     else:
-        role_now = active_user["role_tier"]
-        st.success(f"👤 **{active_user['nama_lengkap']}**\n\nRole: `{role_now}`\nInstansi: {active_user['instansi_tujuan']}")
-        if st.button("🚪 Keluar (Logout)", use_container_width=True):
+        menu_options = [
+            "Panel Admin & Operator",
+            "Simulasi CAT Sistem BKN (Acak Random)",
+            "Skema Database ERD & Panduan Deployment"
+        ]
+
+if "active_nav_menu" not in st.session_state or st.session_state.active_nav_menu not in menu_options:
+    st.session_state.active_nav_menu = menu_options[0]
+
+nav_cols = st.columns([3.0, 1.1, 0.9] if active_user is not None else [3.6, 1.1])
+with nav_cols[0]:
+    st.session_state.active_nav_menu = st.radio(
+        "Navigasi:",
+        menu_options,
+        index=menu_options.index(st.session_state.active_nav_menu),
+        horizontal=True,
+        label_visibility="collapsed"
+    )
+
+with nav_cols[1]:
+    st.session_state.low_bandwidth_mode = st.toggle(
+        "📶 Hemat Kuota",
+        value=st.session_state.low_bandwidth_mode,
+        help="Aktifkan mode ringan agar tetap stabil pada sinyal 3G / jaringan kurang stabil."
+    )
+
+if active_user is not None:
+    with nav_cols[2]:
+        if st.button("🚪 Keluar", use_container_width=True):
             log_activity(active_user["email"], "LOGOUT", "Pengguna keluar dari sesi")
             st.session_state.pop("authenticated_user", None)
             st.session_state.pop("cat_session_seed", None)
+            st.session_state.pop("active_nav_menu", None)
             st.rerun()
 
-        st.divider()
-        if role_now == "Member Gratis":
-            menu_options = ["Dashboard Member Gratis", "Simulasi CAT Sistem BKN (Acak Random)"]
-        elif role_now == "Member Premium SKD":
-            menu_options = ["Dashboard Member Premium SKD", "Simulasi CAT Sistem BKN (Acak Random)"]
-        elif role_now == "Member Premium SKB":
-            menu_options = ["Dashboard Member Premium SKB", "Simulasi CAT Sistem BKN (Acak Random)"]
-        elif role_now == "Member Gold (SKD & SKB)":
-            menu_options = ["Dashboard Member Gold (SKD & SKB)", "Simulasi CAT Sistem BKN (Acak Random)"]
-        else:
-            # Admin Utama & Member Operator
-            menu_options = [
-                "Panel Admin & Operator",
-                "Simulasi CAT Sistem BKN (Acak Random)",
-                "Skema Database ERD & Panduan Deployment"
-            ]
-
-    selected_role = st.radio("Menu Ruang Kerja:", menu_options)
-    st.divider()
-    st.session_state.low_bandwidth_mode = st.toggle(
-        "📶 Mode Hemat Data (Jaringan Lemah)",
-        value=st.session_state.low_bandwidth_mode,
-        help="Menonaktifkan grafik berat agar halaman tetap ringan & stabil saat sinyal terbatas."
-    )
+selected_role = st.session_state.active_nav_menu
 
 # ==============================================================================
 # 1. PORTAL UMUM & KATALOG PAKET
@@ -428,9 +432,10 @@ elif selected_role in (
                 st.write(f"**{spec['paket_skd_soal']} Soal • {spec['paket_skd_menit']} Menit**")
                 st.caption(f"Tingkat Soal: `{spec['level_utama']}`")
                 if st.button("🚀 Mulai Try Out SKD (110 Soal)", type="primary", use_container_width=True):
-                    st.session_state.preset_cat_mode = "SKD (110 Soal • 100 Menit)"
-                    st.session_state.preset_cat_level = spec["level_utama"]
-                    st.info("Silakan klik menu **Simulasi CAT Sistem BKN (Acak Random)** di sidebar kiri untuk langsung memulai!")
+                st.session_state.preset_cat_mode = "SKD (110 Soal • 100 Menit)"
+                st.session_state.preset_cat_level = spec["level_utama"]
+                st.session_state.active_nav_menu = "Simulasi CAT Sistem BKN (Acak Random)"
+                st.rerun()
 
     if spec["paket_skb_jumlah"] > 0:
         with q_cols[1]:
@@ -441,7 +446,8 @@ elif selected_role in (
                 if st.button("🚀 Mulai Try Out SKB (100 Soal)", type="primary", use_container_width=True):
                     st.session_state.preset_cat_mode = "SKB (100 Soal • 90 Menit)"
                     st.session_state.preset_cat_level = spec["level_utama"]
-                    st.info("Silakan klik menu **Simulasi CAT Sistem BKN (Acak Random)** di sidebar kiri untuk langsung memulai!")
+                    st.session_state.active_nav_menu = "Simulasi CAT Sistem BKN (Acak Random)"
+                    st.rerun()
 
     with q_cols[2]:
         with st.container(border=True):
@@ -451,7 +457,8 @@ elif selected_role in (
             if st.button("⏱️ Mulai Simulasi 10 Soal", use_container_width=True):
                 st.session_state.preset_cat_mode = "Simulasi Kilat (10 Soal • 10 Menit)"
                 st.session_state.preset_cat_level = spec["level_utama"]
-                st.info("Silakan klik menu **Simulasi CAT Sistem BKN (Acak Random)** di sidebar kiri!")
+                st.session_state.active_nav_menu = "Simulasi CAT Sistem BKN (Acak Random)"
+                st.rerun()
 
     # Evaluator Nilai SKD 2024 vs 2026 & Afirmasi SKB
     st.divider()
