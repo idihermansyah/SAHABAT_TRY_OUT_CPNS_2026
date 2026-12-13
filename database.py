@@ -419,12 +419,19 @@ def authenticate_user(email: str, raw_password: str):
         conn.close()
         return None, "Alamat email tidak terdaftar di sistem."
     user_dict = dict(row)
-    if user_dict.get("status_akun") != "Aktif":
-        conn.close()
-        return None, "Akun Anda sedang berstatus Nonaktif. Silakan hubungi Admin."
     if user_dict.get("password_hash") != hash_password(raw_password):
         conn.close()
         return None, "Kata sandi yang Anda masukkan salah."
+    status_now = user_dict.get("status_akun", "Aktif")
+    if status_now == "Menunggu Verifikasi":
+        conn.close()
+        return None, (
+            "Akun Anda berstatus MENUNGGU VERIFIKASI ADMIN (idihermansyah677@gmail.com / WA 085290324023). "
+            "Silakan selesaikan pembayaran melalui Rek. BRI 5733 0102 0163 535 atau BSI 1171168879 lalu konfirmasi ke WhatsApp Admin."
+        )
+    if status_now != "Aktif":
+        conn.close()
+        return None, "Akun Anda sedang berstatus Nonaktif. Silakan hubungi Admin (WA 085290324023)."
 
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     conn.execute("UPDATE users SET last_login = ? WHERE id = ?", (now, user_dict["id"]))
@@ -443,6 +450,13 @@ def register_new_user(nama, email, password, no_hp, instansi, role_tier, mode_di
     if len(password) < 6:
         return False, "Kata sandi minimal 6 karakter."
 
+    is_paid_tier = role_tier in (
+        "Member Premium SKD",
+        "Member Premium SKB",
+        "Member Gold (SKD & SKB)"
+    )
+    initial_status = "Menunggu Verifikasi" if is_paid_tier else "Aktif"
+
     auto_participant_id = f"USR-{datetime.now().strftime('%Y%m%d')}-{random.randint(1000, 9999)}"
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     try:
@@ -452,17 +466,23 @@ def register_new_user(nama, email, password, no_hp, instansi, role_tier, mode_di
                 nik, nama_lengkap, email, password_hash, no_hp, instansi_tujuan,
                 role_tier, mode_disabilitas, jenis_formasi, nilai_tpk_kdkmp, skor_skd_2024,
                 status_akun, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Aktif', ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
             auto_participant_id, nama_c, email_c, hash_password(password),
             no_hp.strip(), instansi.strip() or "Umum / Instansi Pusat",
             role_tier, mode_disabilitas, jenis_formasi,
-            int(nilai_tpk), int(skor_skd_2024), now
+            int(nilai_tpk), int(skor_skd_2024), initial_status, now
         ))
         conn.commit()
         conn.close()
-        log_activity(email_c, "REGISTRASI", f"Pendaftaran member baru ({role_tier}) dengan ID {auto_participant_id}")
-        return True, f"Pendaftaran berhasil! ID Peserta Anda: {auto_participant_id}. Silakan masuk pada tab Login."
+        log_activity(email_c, "REGISTRASI", f"Pendaftaran member baru ({role_tier} | Status: {initial_status}) ID {auto_participant_id}")
+        if is_paid_tier:
+            return True, (
+                f"Pendaftaran {role_tier} berhasil dicatat (ID Peserta: {auto_participant_id}) dengan status MENUNGGU VERIFIKASI ADMIN "
+                f"(idihermansyah677@gmail.com / WA 085290324023). Silakan lakukan pembayaran melalui Rek. BRI 5733 0102 0163 535 "
+                f"atau BSI 1171168879, lalu kirim bukti transfer ke WA 085290324023 untuk aktivasi akun."
+            )
+        return True, f"Pendaftaran Member Gratis berhasil! ID Peserta Anda: {auto_participant_id}. Akun langsung aktif dan siap digunakan pada tab Login."
     except sqlite3.IntegrityError:
         return False, "Alamat email sudah terdaftar. Silakan gunakan email lain atau langsung Login."
     except Exception as e:

@@ -377,6 +377,15 @@ elif selected_role == "Login & Registrasi Member":
                 "Member Gold (SKD & SKB)"
             ])
 
+            st.markdown("""
+            <div style="background:#FFFBEB; border:1px solid #F59E0B; border-left:5px solid #D97706; border-radius:12px; padding:12px 16px; margin:8px 0 12px 0; font-size:12.5px; color:#0A192F;">
+                <strong>💳 Ketentuan Aktivasi Paket Berbayar (Premium SKD, Premium SKB, & Gold):</strong><br>
+                • Pendaftaran paket berbayar akan berstatus <b>Menunggu Verifikasi Admin</b> (<code>idihermansyah677@gmail.com</code> / <b>WA 085290324023</b>).<br>
+                • Pembayaran resmi melalui <b>Rekening BRI: <code>5733 0102 0163 535</code></b> atau <b>BSI: <code>1171168879</code></b>.<br>
+                • Setelah transfer, kirim bukti pembayaran ke <b>WA 085290324023</b> agar Admin mengaktifkan akun Anda.
+            </div>
+            """, unsafe_allow_html=True)
+
             r7, r8, r9 = st.columns(3)
             reg_dis = r7.selectbox("Mode Waktu CAT (Diktum F.2 & G.3):", [
                 "Reguler (100m SKD / 90m SKB)",
@@ -626,9 +635,9 @@ elif selected_role == "Panel Admin & Operator":
         df_m = pd.read_sql_query("SELECT id, nik, nama_lengkap, email, role_tier, jenis_formasi, status_akun FROM users ORDER BY id DESC", conn)
         conn.close()
 
-        mf1, mf2, mf3 = st.columns([1.2, 1, 1.8])
+        mf1, mf2, mf3 = st.columns([1.2, 1.1, 1.7])
         flt_m_role = mf1.selectbox("Filter Role Member:", ["Semua", "Member Gratis", "Member Premium SKD", "Member Premium SKB", "Member Gold (SKD & SKB)", "Member Operator", "Admin Utama"])
-        flt_m_stat = mf2.selectbox("Filter Status Akun:", ["Semua", "Aktif", "Nonaktif"])
+        flt_m_stat = mf2.selectbox("Filter Status Akun:", ["Semua", "Menunggu Verifikasi", "Aktif", "Nonaktif"])
         src_m = mf3.text_input("🔎 Cari Nama / Email / ID Peserta:", placeholder="Ketik nama atau email member...")
 
         if flt_m_role != "Semua":
@@ -654,7 +663,7 @@ elif selected_role == "Panel Admin & Operator":
                 "id": st.column_config.NumberColumn("ID", disabled=True),
                 "nik": st.column_config.TextColumn("ID Peserta", disabled=True),
                 "role_tier": st.column_config.SelectboxColumn("Role Tier", options=["Member Gratis", "Member Premium SKD", "Member Premium SKB", "Member Gold (SKD & SKB)", "Member Operator", "Admin Utama"]),
-                "status_akun": st.column_config.SelectboxColumn("Status", options=["Aktif", "Nonaktif"]),
+                "status_akun": st.column_config.SelectboxColumn("Status", options=["Menunggu Verifikasi", "Aktif", "Nonaktif"]),
             },
             key="editor_member_op"
         )
