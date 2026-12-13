@@ -432,10 +432,10 @@ elif selected_role in (
                 st.write(f"**{spec['paket_skd_soal']} Soal • {spec['paket_skd_menit']} Menit**")
                 st.caption(f"Tingkat Soal: `{spec['level_utama']}`")
                 if st.button("🚀 Mulai Try Out SKD (110 Soal)", type="primary", use_container_width=True):
-                st.session_state.preset_cat_mode = "SKD (110 Soal • 100 Menit)"
-                st.session_state.preset_cat_level = spec["level_utama"]
-                st.session_state.active_nav_menu = "Simulasi CAT Sistem BKN (Acak Random)"
-                st.rerun()
+                    st.session_state.preset_cat_mode = "SKD (110 Soal • 100 Menit)"
+                    st.session_state.preset_cat_level = spec["level_utama"]
+                    st.session_state.active_nav_menu = "Simulasi CAT Sistem BKN (Acak Random)"
+                    st.rerun()
 
     if spec["paket_skb_jumlah"] > 0:
         with q_cols[1]:
