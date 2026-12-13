@@ -404,6 +404,10 @@ elif selected_role == "Panel Admin & Operator":
                     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                     inserted = 0
                     for _, r in df_up.iterrows():
+                        j_tes_up = str(r["jenis_tes"]).strip().upper()
+                        b_list = [int(r["bobot_a"]), int(r["bobot_b"]), int(r["bobot_c"]), int(r["bobot_d"]), int(r["bobot_e"])]
+                        if j_tes_up == "TKP" and sorted(b_list) != [1, 2, 3, 4, 5]:
+                            raise ValueError(f"Soal TKP '{r['kode_soal']}' wajib memiliki bobot berjenjang tepat 1, 2, 3, 4, dan 5 (ditemukan: {b_list}).")
                         conn.execute("""
                             INSERT OR REPLACE INTO questions (
                                 kode_soal, jenis_tes, sub_materi, difficulty_level, pertanyaan,
@@ -977,7 +981,15 @@ elif selected_role in ("Simulasi CAT Sistem BKN (Acak Random)", "Simulasi CAT Si
                 pts_now = int(q["options"][ans_lbl]["score"]) if (ans_lbl in q["options"]) else 0
                 st.markdown(f"**No. {q['no']} [{q['jenis_tes']} — {q['sub_materi']}]** • Level: `{q['difficulty_level']}` • Skor Anda: **{pts_now}/5**")
                 st.write(q["pertanyaan"])
-                st.caption(f"Jawaban Anda: **{ans_lbl}** | Pembahasan Resmi: {q['pembahasan']}")
+                if q["jenis_tes"] == "TKP":
+                    sorted_opts = sorted(q["options"].items(), key=lambda x: x[1]["score"], reverse=True)
+                    rincian_tkp = " | ".join([f"**{lbl}** (Bobot {opt['score']})" for lbl, opt in sorted_opts])
+                    best_lbl, best_opt = sorted_opts[0]
+                    st.info(
+                        f"🎯 **Pemetaan Bobot TKP (Skala 5–4–3–2–1 | Kosong = 0):** {rincian_tkp}\n\n"
+                        f"🏆 **Analisis Jawaban Tertinggi (Skor 5 — Opsi {best_lbl}):** {best_opt['text']}"
+                    )
+                st.caption(f"Jawaban Anda: **{ans_lbl}** (Skor: {pts_now}) | Pembahasan Resmi: {q['pembahasan']}")
                 st.divider()
     else:
         col_left, col_right = st.columns([2.2, 1])

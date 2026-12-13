@@ -50,7 +50,7 @@ KEPMENPANRB_2026 = {
                 "jumlah_soal": 45,
                 "ambang_batas": 166,
                 "nilai_maksimal": 225,
-                "bobot": "Jawaban berjenjang nilai terendah 1 s.d. tertinggi 5, Tidak Menjawab = 0",
+                "bobot": "Skala berjenjang 1, 2, 3, 4, 5 (Paling tepat = 5, paling rendah = 1), Tidak Menjawab = 0",
                 "sub_materi": {
                     "Pelayanan Publik": "Menampilkan pelayanan terbaik kepada publik melalui sikap ramah, respons cekatan, tanpa pamrih, serta perbaikan kualitas berkelanjutan.",
                     "Jejaring Kerja": "Membangun dan memelihara kolaborasi internal dan eksternal yang mendorong peran aktif berbagai pihak mencapai tujuan organisasi.",
