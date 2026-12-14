@@ -1285,9 +1285,7 @@ elif selected_role == "8. Simulasi CAT Sistem BKN (Acak Random)":
                     rincian_tkp = " | ".join([f"**{lbl}** (Bobot {opt['score']})" for lbl, opt in sorted_opts])
                     best_lbl, best_opt = sorted_opts[0]
                     st.info(
-                        f"🎯 **Pemetaan Bobot TKP (Skala 5–4–3–2–1 | Kosong = 0):** {rincian_tkp}
-
-"
+                        f"🎯 **Pemetaan Bobot TKP (Skala 5–4–3–2–1 | Kosong = 0):** {rincian_tkp}\n\n"
                         f"🏆 **Analisis Jawaban Tertinggi (Skor 5 — Opsi {best_lbl}):** {best_opt['text']}"
                     )
                 st.caption(f"Jawaban Anda: **{ans_lbl}** (Skor: {pts_now}) | Pembahasan Resmi: {q['pembahasan']}")
