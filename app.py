@@ -1038,22 +1038,32 @@ elif selected_role == "8. Simulasi CAT Sistem BKN (Acak Random)":
     """, unsafe_allow_html=True)
 
     MODES_CAT_LIST = [
-        "SKD (110 Soal • 100 Menit)",
         "Simulasi Kilat (10 Soal • 10 Menit)",
+        "SKD (110 Soal • 100 Menit)",
         "SKB (100 Soal • 90 Menit)",
         "SKB Hitungan (80 Soal • 90 Menit)"
     ]
     LEVELS_CAT_LIST = ["Semua", "Basic / Standard", "Intermediate", "HOTS & FR"]
 
-    preset_mode = st.session_state.get("preset_cat_mode", MODES_CAT_LIST[0])
+    # Default pada Dashboard Utama / Tamu adalah 1 Try Out 10 Soal SKD (10 Menit)
+    default_mode_utama = "Simulasi Kilat (10 Soal • 10 Menit)" if active_user is None else "SKD (110 Soal • 100 Menit)"
+    preset_mode = st.session_state.get("preset_cat_mode", default_mode_utama)
     preset_lvl = st.session_state.get("preset_cat_level", "Semua")
 
     c_top0, c_top_lvl, c_top1, c_top2, c_top3 = st.columns([1.25, 1.05, 1.25, 0.95, 1.05])
-    skema_ujian_cat = c_top0.selectbox(
-        "Skema & Durasi CAT:",
-        MODES_CAT_LIST,
-        index=MODES_CAT_LIST.index(preset_mode) if preset_mode in MODES_CAT_LIST else 0
-    )
+    if active_user is None:
+        # Pengunjung Dashboard Utama langsung mendapatkan 1 Try Out 10 Soal SKD (10 Menit)
+        skema_ujian_cat = c_top0.selectbox(
+            "Skema & Durasi CAT (Dashboard Utama):",
+            ["Simulasi Kilat (10 Soal • 10 Menit)"],
+            index=0
+        )
+    else:
+        skema_ujian_cat = c_top0.selectbox(
+            "Skema & Durasi CAT:",
+            MODES_CAT_LIST,
+            index=MODES_CAT_LIST.index(preset_mode) if preset_mode in MODES_CAT_LIST else 0
+        )
     level_ujian_cat = c_top_lvl.selectbox(
         "Tingkat Soal:",
         LEVELS_CAT_LIST,
