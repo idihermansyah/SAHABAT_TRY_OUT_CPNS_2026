@@ -19,6 +19,7 @@ from config_regulasi import REGULASI_INFO, SKD_SUBTEST_SPEC, DIFFICULTY_LEVELS, 
 import database as db_mod
 from database import (
     get_connection,
+    init_db,
     init_and_migrate_db,
     authenticate_user,
     register_new_user,
@@ -44,7 +45,8 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
-init_and_migrate_db()
+# Jalankan init_db() secara otomatis saat aplikasi dimulai agar tabel & akun admin bawaan langsung siap
+init_db()
 
 if "low_bandwidth_mode" not in st.session_state:
     st.session_state.low_bandwidth_mode = False

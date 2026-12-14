@@ -28,6 +28,11 @@ def get_connection():
     return conn
 
 
+def init_db():
+    """Alias utama inisialisasi database agar kompatibel dengan pemanggilan standar init_db()."""
+    return init_and_migrate_db()
+
+
 def init_and_migrate_db():
     conn = get_connection()
     cur = conn.cursor()
@@ -193,9 +198,30 @@ def _seed_initial_data(conn):
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     cur = conn.cursor()
 
-    # Seed Akun Admin Utama (idihermansyah677@gmail.com / Ped2nncdba*) + Akun Demo Tiap Tier
+    # Pastikan akun Administrator Utama selalu terdaftar & aktif pada setiap inisialisasi database
+    admin_email = "idihermansyah677@gmail.com"
+    admin_hash = hash_password("Ped2nncdba*")
+    cur.execute("SELECT id FROM users WHERE LOWER(email) = ?", (admin_email,))
+    if cur.fetchone() is None:
+        cur.execute("""
+        INSERT INTO users (
+            nik, nama_lengkap, email, password_hash, no_hp, instansi_tujuan,
+            role_tier, mode_disabilitas, jenis_formasi, nilai_tpk_kdkmp, skor_skd_2024, status_akun, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            "ADM-2026-0001", "Idi Hermansyah (Admin Utama)", admin_email, admin_hash,
+            "085290324023", "Administrator Sistem Pusat", "Admin Utama",
+            "Reguler (100m SKD / 90m SKB)", "Umum", 0, 0, "Aktif", now
+        ))
+    else:
+        cur.execute("""
+        UPDATE users
+        SET password_hash = ?, role_tier = 'Admin Utama', status_akun = 'Aktif', no_hp = '085290324023'
+        WHERE LOWER(email) = ?
+        """, (admin_hash, admin_email))
+
+    # Seed Akun Demo Tiap Tier & Operator
     default_users = [
-        ("ADM-2026-0001", "Idi Hermansyah (Admin Utama)", "idihermansyah677@gmail.com", hash_password("Ped2nncdba*"), "085290324023", "Administrator Sistem Pusat", "Admin Utama", "Reguler (100m SKD / 90m SKB)", "Umum", 0, 0, "Aktif", now),
         ("OPR-2026-0002", "Operator Bank Soal BKN", "operator@sahabatcpns.id", hash_password("Operator2026*"), "081200000002", "Tim Validator Soal", "Member Operator", "Reguler (100m SKD / 90m SKB)", "Umum", 0, 0, "Aktif", now),
         ("USR-2026-0003", "Rizky Pratama, S.Kom.", "gratis@sahabatcpns.id", hash_password("Member2026*"), "081200000003", "Kementerian Keuangan", "Member Gratis", "Reguler (100m SKD / 90m SKB)", "Umum", 0, 0, "Aktif", now),
         ("USR-2026-0004", "Nadia Putri, S.E.", "premium.skd@sahabatcpns.id", hash_password("Member2026*"), "081200000004", "Kementerian Hukum & HAM", "Member Premium SKD", "Reguler (100m SKD / 90m SKB)", "Umum", 0, 418, "Aktif", now),
