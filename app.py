@@ -81,9 +81,7 @@ with st.sidebar:
 
     if st.session_state.logged_user:
         u = st.session_state.logged_user
-        st.success(f"👤 **{u['nama_lengkap']}**
-
-Role: `{u['role']}`")
+        st.success(f"👤 **{u['nama_lengkap']}**\n\nRole: `{u['role']}`")
         if st.button("🚪 Keluar (Logout)", use_container_width=True):
             st.session_state.logged_user = None
             st.session_state.active_nav = NAV_ITEMS[0]
@@ -100,12 +98,8 @@ Role: `{u['role']}`")
 
     st.divider()
     st.caption(
-        f"📞 Bantuan & Verifikasi Admin:
-
-"
-        f"Email: `{REGULASI_INFO['admin_email']}`
-
-"
+        f"📞 Bantuan & Verifikasi Admin:\n\n"
+        f"Email: `{REGULASI_INFO['admin_email']}`\n\n"
         f"WA: `{REGULASI_INFO['admin_wa']}`"
     )
 
