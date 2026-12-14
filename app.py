@@ -1,4 +1,5 @@
 import os
+import sys
 import json
 import time
 import pandas as pd
@@ -6,13 +7,33 @@ import plotly.express as px
 import streamlit as st
 from datetime import datetime
 
+APP_ROOT = os.path.dirname(os.path.abspath(__file__))
+if APP_ROOT not in sys.path:
+    sys.path.insert(0, APP_ROOT)
+
 from config_regulasi import SKD_SPEC, SKB_SPEC, DIFFICULTY_LEVELS, ROLE_QUOTA_SPEC
+import database as db
 from database import (
-    init_db, get_connection, log_activity, get_master_options,
+    init_db, get_connection, log_activity,
     authenticate_user, register_new_user,
     get_randomized_exam_questions, save_cat_draft_db, simpan_riwayat_ujian
 )
 from cat_engine import hitung_hasil_skd, hitung_hasil_skb
+
+def get_master_options(kategori_induk: str, fallback_list: list) -> list:
+    if hasattr(db, "get_master_options"):
+        return db.get_master_options(kategori_induk, fallback_list)
+    try:
+        conn = get_connection()
+        rows = conn.execute(
+            "SELECT nama_item FROM master_settings WHERE kategori_induk = ? AND status_aktif = 'Aktif' ORDER BY id ASC",
+            (kategori_induk,)
+        ).fetchall()
+        conn.close()
+        items = [r["nama_item"] for r in rows if r["nama_item"]]
+        return items if items else fallback_list
+    except Exception:
+        return fallback_list
 
 # ==============================================================================
 # 6.1 INISIALISASI HALAMAN & DATABASE PERMANEN (SQLITE WAL MODE)
@@ -156,28 +177,42 @@ if "low_bandwidth_mode" not in st.session_state:
 active_user = st.session_state.get("authenticated_user", None)
 
 # ==============================================================================
-# 6.3 NAVIGASI HORIZONTAL BERSIH BERBASIS RBAC + OPTIMASI JARINGAN LEMAH
+# 6.3 NAVIGASI MULTI-ROLE UI (9 ALUR TERSTRUKTUR & BERSIH TANPA PEMBANDING)
 # ==============================================================================
 if active_user is None:
     menu_options = [
-        "Portal Umum & Katalog Paket",
-        "Login & Registrasi Member",
-        "Simulasi CAT Sistem BKN (Uji Coba)"
+        "1. UI Dashboard & Portal Umum",
+        "2. UI Login & Registrasi Member",
+        "8. Simulasi CAT Sistem BKN (Acak Random)",
+        "9. Skema Database ERD & Panduan Deployment"
     ]
 else:
     role_now = active_user["role_tier"]
     if role_now == "Member Gratis":
-        menu_options = ["Dashboard Member Gratis", "Simulasi CAT Sistem BKN (Acak Random)"]
+        menu_options = [
+            "3. UI Member Gratis",
+            "8. Simulasi CAT Sistem BKN (Acak Random)"
+        ]
     elif role_now == "Member Premium SKD":
-        menu_options = ["Dashboard Member Premium SKD", "Simulasi CAT Sistem BKN (Acak Random)"]
+        menu_options = [
+            "4. UI Member Premium SKD",
+            "8. Simulasi CAT Sistem BKN (Acak Random)"
+        ]
     elif role_now == "Member Premium SKB":
-        menu_options = ["Dashboard Member Premium SKB", "Simulasi CAT Sistem BKN (Acak Random)"]
+        menu_options = [
+            "5. UI Member Premium SKB",
+            "8. Simulasi CAT Sistem BKN (Acak Random)"
+        ]
     elif role_now == "Member Gold (SKD & SKB)":
-        menu_options = ["Dashboard Member Gold (SKD & SKB)", "Simulasi CAT Sistem BKN (Acak Random)"]
+        menu_options = [
+            "6. UI Member Gold (SKD & SKB)",
+            "8. Simulasi CAT Sistem BKN (Acak Random)"
+        ]
     else:
         menu_options = [
-            "Panel Admin & Operator",
-            "Simulasi CAT Sistem BKN (Acak Random)"
+            "7. UI Member Operator & Admin",
+            "8. Simulasi CAT Sistem BKN (Acak Random)",
+            "9. Skema Database ERD & Panduan Deployment"
         ]
 
 if "active_nav_menu" not in st.session_state or st.session_state.active_nav_menu not in menu_options:
@@ -212,9 +247,9 @@ if active_user is not None:
 selected_role = st.session_state.active_nav_menu
 
 # ==============================================================================
-# 1. PORTAL UMUM & KATALOG PAKET
+# 1. UI DASHBOARD & PORTAL UMUM
 # ==============================================================================
-if selected_role == "Portal Umum & Katalog Paket":
+if selected_role == "1. UI Dashboard & Portal Umum":
     st.markdown("""
     <div class="glass-topbar" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
         <div style="display:flex; align-items:center; gap:10px;">
@@ -333,9 +368,9 @@ if selected_role == "Portal Umum & Katalog Paket":
             """, unsafe_allow_html=True)
 
 # ==============================================================================
-# 2. LOGIN & REGISTRASI MEMBER (TANPA NIK DEMI KENYAMANAN USER)
+# 2. UI LOGIN & REGISTRASI MEMBER (TANPA NIK & TANPA NILAI TPK DEMI KENYAMANAN USER)
 # ==============================================================================
-elif selected_role == "Login & Registrasi Member":
+elif selected_role == "2. UI Login & Registrasi Member":
     st.title("🔐 Portal Autentikasi & Pendaftaran Peserta")
     st.caption("Seluruh akun & riwayat simulasi tersimpan permanen dengan enkripsi SHA-256.")
 
@@ -391,8 +426,8 @@ elif selected_role == "Login & Registrasi Member":
             st.markdown("""
             <div style="background:#FFFBEB; border:1px solid #F59E0B; border-left:5px solid #D97706; border-radius:12px; padding:12px 16px; margin:8px 0 12px 0; font-size:12.5px; color:#0A192F;">
                 <strong>💳 Ketentuan Aktivasi Paket Berbayar (Premium SKD, Premium SKB, & Gold):</strong><br>
-                • Pendaftaran paket berbayar akan berstatus <b>Menunggu Verifikasi Admin</b> (<code>idihermansyah677@gmail.com</code> / <b>WA 085290324023</b>).<br>
-                • Pembayaran resmi melalui <b>Rekening BRI: <code>5733 0102 0163 535</code></b> atau <b>BSI: <code>1171168879</code></b>.<br>
+                • Khusus registrasi <b>Member Premium SKD</b>, <b>Member Premium SKB</b>, dan <b>Member Gold (SKD & SKB)</b> akan berstatus <b>Menunggu Verifikasi Admin</b> (<code>idihermansyah677@gmail.com</code> / <b>WA 085290324023</b>).<br>
+                • Pembayaran resmi melalui <b>Rekening BRI: <code>5733 0102 0163 535</code> An. Idi Hermansyah</b> atau <b>BSI: <code>1171168879</code> An. Idi Hermansyah</b>.<br>
                 • Setelah transfer, kirim bukti pembayaran ke <b>WA 085290324023</b> agar Admin mengaktifkan akun Anda.
             </div>
             """, unsafe_allow_html=True)
@@ -404,10 +439,9 @@ elif selected_role == "Login & Registrasi Member":
             reg_skd24 = st.number_input("Skor SKD TA 2024 Sebelumnya (Opsional, isi 0 jika belum ada):", min_value=0, max_value=550, value=0)
 
             if st.form_submit_button("✅ Daftar Akun Sekarang", type="primary", use_container_width=True):
-                auto_tpk_afirmasi = 120 if ("KDKMP" in reg_formasi or "KNMP" in reg_formasi) else 0
                 ok, res_msg = register_new_user(
                     reg_nama, reg_email, reg_pass, reg_hp, reg_instansi,
-                    reg_tier, reg_dis, reg_formasi, auto_tpk_afirmasi, reg_skd24
+                    reg_tier, reg_dis, reg_formasi, reg_skd24
                 )
                 if ok:
                     st.success(f"🎉 {res_msg}")
@@ -418,10 +452,10 @@ elif selected_role == "Login & Registrasi Member":
 # 3-6. DASHBOARD KHUSUS MEMBER (GRATIS, PREMIUM SKD, PREMIUM SKB, GOLD)
 # ==============================================================================
 elif selected_role in (
-    "Dashboard Member Gratis",
-    "Dashboard Member Premium SKD",
-    "Dashboard Member Premium SKB",
-    "Dashboard Member Gold (SKD & SKB)"
+    "3. UI Member Gratis",
+    "4. UI Member Premium SKD",
+    "5. UI Member Premium SKB",
+    "6. UI Member Gold (SKD & SKB)"
 ):
     tier_name = active_user["role_tier"]
     spec = ROLE_QUOTA_SPEC.get(tier_name, ROLE_QUOTA_SPEC["Member Gratis"])
@@ -447,7 +481,7 @@ elif selected_role in (
                 if st.button("🚀 Mulai Try Out SKD (110 Soal)", type="primary", use_container_width=True):
                     st.session_state.preset_cat_mode = "SKD (110 Soal • 100 Menit)"
                     st.session_state.preset_cat_level = spec["level_utama"]
-                    st.session_state.active_nav_menu = "Simulasi CAT Sistem BKN (Acak Random)"
+                    st.session_state.active_nav_menu = "8. Simulasi CAT Sistem BKN (Acak Random)"
                     st.rerun()
 
     if spec["paket_skb_jumlah"] > 0:
@@ -459,7 +493,7 @@ elif selected_role in (
                 if st.button("🚀 Mulai Try Out SKB (100 Soal)", type="primary", use_container_width=True):
                     st.session_state.preset_cat_mode = "SKB (100 Soal • 90 Menit)"
                     st.session_state.preset_cat_level = spec["level_utama"]
-                    st.session_state.active_nav_menu = "Simulasi CAT Sistem BKN (Acak Random)"
+                    st.session_state.active_nav_menu = "8. Simulasi CAT Sistem BKN (Acak Random)"
                     st.rerun()
 
     with q_cols[2]:
@@ -470,7 +504,7 @@ elif selected_role in (
             if st.button("⏱️ Mulai Simulasi 10 Soal", use_container_width=True):
                 st.session_state.preset_cat_mode = "Simulasi Kilat (10 Soal • 10 Menit)"
                 st.session_state.preset_cat_level = spec["level_utama"]
-                st.session_state.active_nav_menu = "Simulasi CAT Sistem BKN (Acak Random)"
+                st.session_state.active_nav_menu = "8. Simulasi CAT Sistem BKN (Acak Random)"
                 st.rerun()
 
     st.divider()
@@ -517,9 +551,9 @@ elif selected_role in (
         st.dataframe(df_hist, use_container_width=True, hide_index=True)
 
 # ==============================================================================
-# 7. PANEL ADMIN & OPERATOR (BANK SOAL, MEMBER, PAKET, DATA INDUK, BERITA)
+# 7. UI MEMBER OPERATOR & ADMIN (BANK SOAL, MEMBER, PAKET, DATA INDUK, BERITA)
 # ==============================================================================
-elif selected_role == "Panel Admin & Operator":
+elif selected_role == "7. UI Member Operator & Admin":
     st.title("🛡️ Panel Kendali Admin & Member Operator")
     st.caption(f"Operator Aktif: **{active_user['nama_lengkap']}** ({active_user['email']}) • Seluruh perubahan tersimpan otomatis ke database.")
 
@@ -527,7 +561,7 @@ elif selected_role == "Panel Admin & Operator":
         "📚 Bank Soal (Excel/CSV & CRUD)",
         "👥 Manajemen Member & Admin",
         "📦 Pengaturan Paket Try Out",
-        "🗂️ Data Induk Sistem",
+        "🗂️ Pengaturan Data Induk Sistem",
         "📢 Berita & Pengumuman"
     ])
 
@@ -535,11 +569,11 @@ elif selected_role == "Panel Admin & Operator":
     with tab_soal_op:
         st.subheader("Template & Unggah Massal Bank Soal (Excel / CSV)")
         dl1, dl2, up_col = st.columns([1, 1, 2])
-        if os.path.exists("templates/Template_Soal_CPNS_2026.xlsx"):
-            with open("templates/Template_Soal_CPNS_2026.xlsx", "rb") as fx:
+        if os.path.exists("Template_Soal_CPNS_2026.xlsx"):
+            with open("Template_Soal_CPNS_2026.xlsx", "rb") as fx:
                 dl1.download_button("📥 Unduh Template Excel (.xlsx)", fx, file_name="Template_Soal_CPNS_2026.xlsx", use_container_width=True)
-        if os.path.exists("templates/Template_Soal_CPNS_2026.csv"):
-            with open("templates/Template_Soal_CPNS_2026.csv", "rb") as fc:
+        if os.path.exists("Template_Soal_CPNS_2026.csv"):
+            with open("Template_Soal_CPNS_2026.csv", "rb") as fc:
                 dl2.download_button("📥 Unduh Template CSV (.csv)", fc, file_name="Template_Soal_CPNS_2026.csv", use_container_width=True)
 
         uploaded_file = up_col.file_uploader("Unggah File Soal (.xlsx atau .csv):", type=["xlsx", "csv"])
@@ -640,7 +674,11 @@ elif selected_role == "Panel Admin & Operator":
     # --- TAB 2: MANAJEMEN MEMBER ---
     with tab_member_op:
         st.subheader("Manajemen Data Member, Operator & Admin Utama")
+        st.info("💳 Info Konfirmasi Pembayaran Resmi: **BRI `5733 0102 0163 535` An. Idi Hermansyah** / **BSI `1171168879` An. Idi Hermansyah** (Konfirmasi WA `085290324023`).")
         conn = get_connection()
+        df_m = pd.read_sql_query("SELECT id, nik, nama_lengkap, email, no_hp, role_tier, jenis_formasi, status_akun, created_at FROM users ORDER BY id DESC", conn)
+        conn.close()
+
         opsi_paket_all = get_master_options("PAKET_KEANGGOTAAN", ["Member Gratis", "Member Premium SKD", "Member Premium SKB", "Member Gold (SKD & SKB)"])
         opsi_role_all = opsi_paket_all + ["Member Operator", "Admin Utama"]
 
@@ -803,13 +841,13 @@ elif selected_role == "Panel Admin & Operator":
             st.warning(f"🗑️ {len(sel_pkg_ids)} paket Try Out berhasil dihapus.")
             st.rerun()
 
-    # --- TAB 4: PENGATURAN DATA INDUK SISTEM ---
+    # --- TAB 4: PENGATURAN DATA INDUK SISTEM (TERINTEGRASI KE SELURUH SISTEM) ---
     with tab_induk_op:
         st.subheader("🗂️ Pengaturan Data Induk Terintegrasi (Paket Keanggotaan, Mode Waktu CAT & Jenis Formasi)")
         st.caption("Perubahan pada Data Induk otomatis tersinkronisasi ke Formulir Registrasi, Manajemen Member, Pengaturan Paket, dan Simulasi CAT BKN.")
 
         KATEGORI_INDUK_MAP = {
-            "PAKET_KEANGGOTAAN": "Paket Keanggotaan (Role Tier)",
+            "PAKET_KEANGGOTAAN": "Pilih Paket Keanggotaan (Role Tier)",
             "MODE_WAKTU_CAT": "Mode Waktu CAT (Diktum F.2 & G.3)",
             "JENIS_FORMASI": "Jenis Penetapan Formasi"
         }
@@ -977,9 +1015,9 @@ elif selected_role == "Panel Admin & Operator":
             st.rerun()
 
 # ==============================================================================
-# 8. SIMULASI CAT SISTEM BKN (SOAL & OPSI ACAK RANDOM ANTI-KERJA SAMA)
+# 8. SIMULASI CAT SISTEM BKN (ACAK RANDOM ANTI-KERJA SAMA & DIAGNOSTIK)
 # ==============================================================================
-elif selected_role in ("Simulasi CAT Sistem BKN (Acak Random)", "Simulasi CAT Sistem BKN (Uji Coba)"):
+elif selected_role == "8. Simulasi CAT Sistem BKN (Acak Random)":
     peserta_nama = active_user["nama_lengkap"].upper() if active_user else "PESERTA UJI COBA TAMU"
     peserta_nik = active_user["nik"] if active_user else "GUEST-TRIAL"
     st.markdown(f"""
@@ -1143,8 +1181,8 @@ elif selected_role in ("Simulasi CAT Sistem BKN (Acak Random)", "Simulasi CAT Si
             r4.metric("TKP (PG: 166)", f"{save_tkp} / 225", f"Mentah: {res['tkp']}")
             diag_data = res
         else:
-            is_afirmasi = (active_user is not None and active_user.get("jenis_formasi") == "KDKMP / KNMP")
-            tpk_val = int(active_user.get("nilai_tpk_kdkmp", 0)) if active_user else 0
+            is_afirmasi = (active_user is not None and ("KDKMP" in active_user.get("jenis_formasi", "") or "KNMP" in active_user.get("jenis_formasi", "")))
+            tpk_val = 120 if is_afirmasi else 0
             tipe_jab_kode = "HITUNGAN_80" if limit_butir == 80 else "NON_HITUNGAN_100"
             res_skb = hitung_hasil_skb(questions, st.session_state.cat_answers, tipe_jab_kode, is_kdkmp_knmp=is_afirmasi, nilai_tpk=tpk_val, question_times=q_times)
             if "saved_cat_session_id" not in st.session_state:
@@ -1340,3 +1378,79 @@ elif selected_role in ("Simulasi CAT Sistem BKN (Acak Random)", "Simulasi CAT Si
                     _catat_durasi_butir(curr_q["no"])
                     st.session_state.cat_current_idx = i
                     st.rerun()
+
+# ==============================================================================
+# 9. SKEMA DATABASE ERD & PANDUAN DEPLOYMENT GITHUB / STREAMLIT / HOSTINGER
+# ==============================================================================
+elif selected_role == "9. Skema Database ERD & Panduan Deployment":
+    st.title("🗄️ Skema Database Inti (ERD) & Panduan Deployment Produksi")
+    st.caption("Arsitektur Basis Data SQLite WAL Mode Persisten + Panduan Upload Langsung ke GitHub, Streamlit Cloud & Hostinger.")
+
+    t_erd, t_gh, t_hs = st.tabs([
+        "📐 Entity Relationship Design (ERD) & DDL SQL",
+        "🚀 Panduan Upload GitHub & Streamlit Cloud",
+        "🌐 Panduan Deploy & Update Aman Hostinger"
+    ])
+
+    with t_erd:
+        st.markdown("""
+        ### Relasi Inti Database (`sahabat_cpns_2026.db`)
+        - **`users`** (`1`) $\\rightarrow$ **`exam_sessions`** (`N`) via `user_nik` (Kode ID Peserta otomatis tanpa NIK KTP).
+        - **`exam_sessions`** (`1`) $\\rightarrow$ **`exam_session_answers`** (`N`) via `session_id` (`ON DELETE CASCADE`).
+        - **`master_settings`** (`1`) $\\rightarrow$ Mengendalikan opsi *Pilih Paket Keanggotaan*, *Mode Waktu CAT*, dan *Jenis Penetapan Formasi* secara terpusat ke seluruh formulir sistem.
+        - **`packages`**, **`questions`**, **`news_announcements`**, dan **`audit_logs`** tersimpan permanen di folder `data_persistent/`.
+        """)
+        st.code("""CREATE TABLE users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nik TEXT UNIQUE NOT NULL,
+    nama_lengkap TEXT NOT NULL,
+    email TEXT UNIQUE NOT NULL,
+    password_hash TEXT NOT NULL,
+    role_tier TEXT NOT NULL DEFAULT 'Member Gratis',
+    mode_disabilitas TEXT NOT NULL DEFAULT 'Reguler (100m SKD / 90m SKB)',
+    jenis_formasi TEXT NOT NULL DEFAULT 'Umum',
+    skor_skd_2024 INTEGER NOT NULL DEFAULT 0,
+    status_akun TEXT NOT NULL DEFAULT 'Aktif',
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE master_settings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kategori_induk TEXT NOT NULL, -- PAKET_KEANGGOTAAN | MODE_WAKTU_CAT | JENIS_FORMASI
+    kode_item TEXT UNIQUE NOT NULL,
+    nama_item TEXT NOT NULL,
+    nilai_numerik INTEGER NOT NULL DEFAULT 0,
+    keterangan TEXT DEFAULT '',
+    status_aktif TEXT NOT NULL DEFAULT 'Aktif',
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE questions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kode_soal TEXT UNIQUE NOT NULL,
+    jenis_tes TEXT NOT NULL, -- TWK | TIU | TKP | SKB
+    sub_materi TEXT NOT NULL,
+    difficulty_level TEXT NOT NULL DEFAULT 'Intermediate', -- Basic / Standard | Intermediate | HOTS & FR
+    pertanyaan TEXT NOT NULL,
+    opsi_a TEXT, opsi_b TEXT, opsi_c TEXT, opsi_d TEXT, opsi_e TEXT,
+    bobot_a INT, bobot_b INT, bobot_c INT, bobot_d INT, bobot_e INT,
+    pembahasan TEXT NOT NULL,
+    status_soal TEXT NOT NULL DEFAULT 'Terbit'
+);""", language="sql")
+
+    with t_gh:
+        st.info("📁 Gunakan seluruh isi folder **`01_Siap_Upload_Github_Streamlit`** dan unggah langsung ke root repositori GitHub Anda (tanpa membungkus folder tambahan).")
+        st.markdown("""
+        **Daftar File yang Wajib Di-upload ke GitHub:**
+        1. `app.py` (Aplikasi utama Streamlit)
+        2. `config_regulasi.py` (Regulasi KepmenPANRB No. 674 Tahun 2026)
+        3. `database.py` (Mesin database SQLite WAL & Data Induk)
+        4. `cat_engine.py` (Mesin penilaian & diagnostik CAT)
+        5. `requirements.txt` (Dependensi Python)
+        6. `.streamlit/config.toml` (Tema visual profesional)
+        7. `Template_Soal_CPNS_2026.xlsx` & `Template_Soal_CPNS_2026.csv`
+        8. `.gitignore` & `README.md`
+        """)
+
+    with t_hs:
+        st.success("🔒 Gunakan folder **`03_Siap_Upload_Hostinger`** untuk deployment awal dan **`04_Update_Sistem_Hostinger_Tanpa_Ganggu_Data`** saat melakukan pembaruan aplikasi tanpa menghapus database peserta.")

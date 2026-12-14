@@ -1,6 +1,7 @@
 """
 MESIN DATABASE PERSISTEN SAHABAT TRY OUT CPNS 2026
 Mendukung SQLite WAL Mode, Enkripsi SHA-256, Auto-Migrasi Skema Tanpa Kehilangan Data,
+Data Induk Terintegrasi (Paket Keanggotaan, Mode Waktu CAT, Jenis Penetapan Formasi),
 Seeding Akun Admin Utama (idihermansyah677@gmail.com), serta Pengacak Soal & Opsi Anti-Kerja Sama.
 """
 import os
@@ -183,7 +184,7 @@ def init_db():
     )
     """)
 
-    # Auto-Migrasi aman apabila file DB dari versi lama sudah ada di server
+    # Auto-Migrasi aman apabila file DB dari versi lama sudah ada
     for col, ddl in [
         ("password_hash", "TEXT NOT NULL DEFAULT ''"),
         ("no_hp", "TEXT DEFAULT ''"),
@@ -237,11 +238,11 @@ def init_db():
     admin_hash = hash_password("Ped2nncdba*")
     default_pass_hash = hash_password("CPNS2026*")
     seed_users = [
-        ("ADM-2026-0001", "Idi Hermansyah (Admin Utama)", "idihermansyah677@gmail.com", admin_hash, "081200000001", "Pusat Sistem CAT BKN", "Admin Utama", "Reguler (100m SKD / 90m SKB)", "Umum", 0, 0),
+        ("ADM-2026-0001", "Idi Hermansyah (Admin Utama)", "idihermansyah677@gmail.com", admin_hash, "085290324023", "Pusat Sistem CAT BKN", "Admin Utama", "Reguler (100m SKD / 90m SKB)", "Umum", 0, 0),
         ("OPR-2026-0002", "Operator Bank Soal 01", "operator@sahabatcpns.id", default_pass_hash, "081200000002", "Tim Validator Soal", "Member Operator", "Reguler (100m SKD / 90m SKB)", "Umum", 0, 0),
         ("USR-2026-0003", "Rizky Pratama, S.Kom.", "rizky.gratis@sahabatcpns.id", default_pass_hash, "081234567801", "Kementerian Keuangan", "Member Gratis", "Reguler (100m SKD / 90m SKB)", "Umum", 0, 0),
         ("USR-2026-0004", "Nadia Putri, S.E.", "nadia.skd@sahabatcpns.id", default_pass_hash, "081234567802", "Kementerian PANRB", "Member Premium SKD", "Reguler (100m SKD / 90m SKB)", "Umum", 0, 432),
-        ("USR-2026-0005", "Ahmad Fauzi, S.Tr.Kom.", "ahmad.skb@sahabatcpns.id", default_pass_hash, "081234567803", "Badan Kepegawaian Negara", "Member Premium SKB", "Reguler (100m SKD / 90m SKB)", "KDKMP / KNMP", 128, 415),
+        ("USR-2026-0005", "Ahmad Fauzi, S.Tr.Kom.", "ahmad.skb@sahabatcpns.id", default_pass_hash, "081234567803", "Badan Kepegawaian Negara", "Member Premium SKB", "Reguler (100m SKD / 90m SKB)", "KDKMP / KNMP", 120, 415),
         ("USR-2026-0006", "Dr. Siti Aisyah, M.Si.", "aisyah.gold@sahabatcpns.id", default_pass_hash, "081234567804", "Kementerian Kesehatan", "Member Gold (SKD & SKB)", "Reguler (100m SKD / 90m SKB)", "Umum", 0, 448),
     ]
     for u in seed_users:
@@ -259,10 +260,10 @@ def init_db():
 
     # Seeding Data Induk Sistem (Paket Keanggotaan, Mode Waktu CAT, Jenis Penetapan Formasi)
     seed_master_data = [
-        ("PAKET_KEANGGOTAAN", "TIER-GRATIS", "Member Gratis", 0, "Akses 1x Try Out SKD Basic / Standard (110 Soal • 100 Menit) + Simulasi Kilat 10 Soal."),
+        ("PAKET_KEANGGOTAAN", "TIER-GRATIS", "Member Gratis", 0, "Akses 1x Try Out SKD Basic / Standard (110 Soal • 100 Menit) + Simulasi Kilat 10 Soal (10 Menit)."),
         ("PAKET_KEANGGOTAAN", "TIER-PREM-SKD", "Member Premium SKD", 5, "Akses 5x Try Out SKD Intermediate (110 Soal • 100 Menit) + Pembahasan Lengkap."),
         ("PAKET_KEANGGOTAAN", "TIER-PREM-SKB", "Member Premium SKB", 5, "Akses 5x Try Out SKB Intermediate (100 Soal • 90 Menit) + Simulasi Kompetensi Bidang."),
-        ("PAKET_KEANGGOTAAN", "TIER-GOLD-VIP", "Member Gold (SKD & SKB)", 15, "Akses VIP 10x Try Out SKD HOTS & FR + 5x Try Out SKB HOTS & FR."),
+        ("PAKET_KEANGGOTAAN", "TIER-GOLD-VIP", "Member Gold (SKD & SKB)", 15, "Akses VIP 10x Try Out SKD HOTS & FR (110 Soal • 100 Menit) + 5x Try Out SKB HOTS & FR (100 Soal • 90 Menit)."),
         ("MODE_WAKTU_CAT", "WAKTU-REGULER", "Reguler (100m SKD / 90m SKB)", 100, "Standar waktu CAT BKN pelamar umum sesuai Diktum F.2.a & G.3.a KepmenPANRB 674/2026."),
         ("MODE_WAKTU_CAT", "WAKTU-DISABILITAS", "Disabilitas Netra (130m SKD / 120m SKB)", 130, "Waktu khusus pelamar disabilitas sensorik netra sesuai Diktum F.2.b & G.3.b KepmenPANRB 674/2026."),
         ("JENIS_FORMASI", "FORMASI-UMUM", "Umum", 0, "Penetapan kebutuhan formasi umum instansi pusat dan daerah."),
@@ -277,10 +278,10 @@ def init_db():
 
     # Seeding Paket Try Out Resmi
     seed_packages = [
-        ("PKT-FREE-01", "Paket Gratis Pengenalan CAT 2026", "SKD", "Member Gratis", 1, 110, 100, 0, "1x Try Out SKD Dasar (110 Soal • 100 Menit) + Simulasi Kilat 10 Soal."),
+        ("PKT-FREE-01", "Paket Gratis Pengenalan CAT 2026", "SKD", "Member Gratis", 1, 110, 100, 0, "1x Try Out SKD Dasar (110 Soal • 100 Menit) + Simulasi Kilat 10 Soal (10 Menit)."),
         ("PKT-PREM-SKD", "Paket Premium SKD Intensif (5 Try Out)", "SKD", "Member Premium SKD", 5, 110, 100, 99000, "5x Try Out SKD Intermediate (110 Soal • 100 Menit) + Analitik Diagnostik."),
         ("PKT-PREM-SKB", "Paket Premium SKB Spesialis (5 Try Out)", "SKB_100", "Member Premium SKB", 5, 100, 90, 119000, "5x Try Out SKB Intermediate (100 Soal • 90 Menit) + Kalkulator Afirmasi +10%."),
-        ("PKT-GOLD-VIP", "Paket Gold VIP Bundling (10 SKD + 5 SKB)", "BUNDLING_GOLD", "Member Gold (SKD & SKB)", 15, 110, 100, 179000, "10x Try Out SKD HOTS & FR (110 Soal) + 5x Try Out SKB HOTS & FR (100 Soal)."),
+        ("PKT-GOLD-VIP", "Paket Gold VIP Bundling (10 SKD + 5 SKB)", "BUNDLING_GOLD", "Member Gold (SKD & SKB)", 15, 110, 100, 179000, "10x Try Out SKD HOTS & FR (110 Soal • 100 Menit) + 5x Try Out SKB HOTS & FR (100 Soal • 90 Menit)."),
     ]
     for p in seed_packages:
         cur.execute("""
@@ -306,8 +307,8 @@ def init_db():
             (
                 "Berita",
                 "Ketentuan Afirmasi +10% Nilai Maksimal SKB bagi Pelamar SDM KDKMP & KNMP",
-                "Pelamar KDKMP/KNMP dengan skor Tes Potensi Kognitif (TPK) >= 120 memperoleh tambahan 10%.",
-                "Sesuai Diktum G.6 dan G.7 KepmenPANRB No. 674 Tahun 2026, peserta seleksi pengadaan SDM Koperasi Desa/Kelurahan Merah Putih (KDKMP) dan Kampung Nelayan Merah Putih (KNMP) dengan TPK >= 120 berhak atas penambahan nilai sebesar 10% dari nilai maksimal SKB.",
+                "Pelamar KDKMP/KNMP yang memenuhi ketentuan memperoleh tambahan 10% dari nilai maksimal SKB.",
+                "Sesuai Diktum G.6 dan G.7 KepmenPANRB No. 674 Tahun 2026, peserta seleksi pengadaan SDM Koperasi Desa/Kelurahan Merah Putih (KDKMP) dan Kampung Nelayan Merah Putih (KNMP) berhak atas penambahan nilai sebesar 10% dari nilai maksimal SKB.",
                 "Normal",
                 "idihermansyah677@gmail.com",
                 now
@@ -473,7 +474,8 @@ def authenticate_user(email: str, raw_password: str):
         conn.close()
         return None, (
             "Akun Anda berstatus MENUNGGU VERIFIKASI ADMIN (idihermansyah677@gmail.com / WA 085290324023). "
-            "Silakan selesaikan pembayaran melalui Rek. BRI 5733 0102 0163 535 atau BSI 1171168879 lalu konfirmasi ke WhatsApp Admin."
+            "Silakan selesaikan pembayaran melalui Rek. BRI 5733 0102 0163 535 An. Idi Hermansyah atau "
+            "BSI 1171168879 An. Idi Hermansyah lalu konfirmasi ke WhatsApp Admin."
         )
     if status_now != "Aktif":
         conn.close()
@@ -486,7 +488,7 @@ def authenticate_user(email: str, raw_password: str):
     log_activity(email_clean, "LOGIN", f"Login berhasil sebagai {user_dict['role_tier']}")
     return user_dict, "Login berhasil!"
 
-def register_new_user(nama, email, password, no_hp, instansi, role_tier, mode_disabilitas, jenis_formasi, nilai_tpk, skor_skd_2024):
+def register_new_user(nama, email, password, no_hp, instansi, role_tier, mode_disabilitas, jenis_formasi, skor_skd_2024):
     nama_c = nama.strip()
     email_c = email.strip().lower()
     if len(nama_c) < 3:
@@ -502,6 +504,7 @@ def register_new_user(nama, email, password, no_hp, instansi, role_tier, mode_di
         "Member Gold (SKD & SKB)"
     )
     initial_status = "Menunggu Verifikasi" if is_paid_tier else "Aktif"
+    auto_tpk_afirmasi = 120 if ("KDKMP" in jenis_formasi or "KNMP" in jenis_formasi) else 0
 
     auto_participant_id = f"USR-{datetime.now().strftime('%Y%m%d')}-{random.randint(1000, 9999)}"
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -517,7 +520,7 @@ def register_new_user(nama, email, password, no_hp, instansi, role_tier, mode_di
             auto_participant_id, nama_c, email_c, hash_password(password),
             no_hp.strip(), instansi.strip() or "Umum / Instansi Pusat",
             role_tier, mode_disabilitas, jenis_formasi,
-            int(nilai_tpk), int(skor_skd_2024), initial_status, now
+            int(auto_tpk_afirmasi), int(skor_skd_2024), initial_status, now
         ))
         conn.commit()
         conn.close()
@@ -526,7 +529,7 @@ def register_new_user(nama, email, password, no_hp, instansi, role_tier, mode_di
             return True, (
                 f"Pendaftaran {role_tier} berhasil dicatat (ID Peserta: {auto_participant_id}) dengan status MENUNGGU VERIFIKASI ADMIN "
                 f"(idihermansyah677@gmail.com / WA 085290324023). Silakan lakukan pembayaran melalui Rek. BRI 5733 0102 0163 535 "
-                f"atau BSI 1171168879, lalu kirim bukti transfer ke WA 085290324023 untuk aktivasi akun."
+                f"An. Idi Hermansyah atau BSI 1171168879 An. Idi Hermansyah, lalu kirim bukti transfer ke WA 085290324023."
             )
         return True, f"Pendaftaran Member Gratis berhasil! ID Peserta Anda: {auto_participant_id}. Akun langsung aktif dan siap digunakan pada tab Login."
     except sqlite3.IntegrityError:

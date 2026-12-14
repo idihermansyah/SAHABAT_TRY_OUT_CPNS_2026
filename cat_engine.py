@@ -2,7 +2,7 @@
 MESIN PENILAIAN & ANALISIS DIAGNOSTIK MENDALAM CAT BKN 2026
 Mengimplementasikan:
 - Pembobotan SKD (TWK 5/0, TIU 5/0, TKP 1..5 & Kosong 0) sesuai KepmenPANRB 674/2026
-- Pembobotan SKB (80 / 100 Soal) + Afirmasi +10% SDM KDKMP / KNMP (TPK >= 120)
+- Pembobotan SKB (80 / 100 Soal) + Afirmasi +10% SDM KDKMP / KNMP
 - Diagnostik Akurasi per Sub-Materi, Tingkat Kesulitan, Kecepatan Waktu & Rekomendasi Belajar
 """
 from config_regulasi import SKD_SPEC, SKB_SPEC, REKOMENDASI_MATERI_MAP
