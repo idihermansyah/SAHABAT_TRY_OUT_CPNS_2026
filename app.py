@@ -1,173 +1,146 @@
+"""
+SAHABAT TRY OUT CPNS 2026 — MULTI-ROLE UI (KEPMENPANRB NOMOR 674 TAHUN 2026)
+Desain Elegan & Profesional: Plus Jakarta Sans & Inter | Deep Navy #0A192F | Indigo #4F46E5 | Gold #F59E0B | Teal #0D9488
+"""
 import os
 import sys
 import json
 import time
+from datetime import datetime
 import pandas as pd
 import plotly.express as px
 import streamlit as st
-from datetime import datetime
 
 APP_ROOT = os.path.dirname(os.path.abspath(__file__))
 if APP_ROOT not in sys.path:
     sys.path.insert(0, APP_ROOT)
 
-from config_regulasi import SKD_SPEC, SKB_SPEC, DIFFICULTY_LEVELS, ROLE_QUOTA_SPEC
-import database as db
+from config_regulasi import (
+    REGULASI_INFO, SKD_CONFIG, SKB_CONFIG, DIFFICULTY_LEVELS, ROLE_QUOTA_SPEC
+)
 from database import (
-    init_db, get_connection, log_activity,
-    authenticate_user, register_new_user,
-    get_randomized_exam_questions, save_cat_draft_db, simpan_riwayat_ujian
+    get_connection, init_database, authenticate_user, register_new_user,
+    get_randomized_exam_questions, save_cat_draft_db, simpan_riwayat_ujian,
+    log_activity, get_master_options
 )
 from cat_engine import hitung_hasil_skd, hitung_hasil_skb
 
-def get_master_options(kategori_induk: str, fallback_list: list) -> list:
-    if hasattr(db, "get_master_options"):
-        return db.get_master_options(kategori_induk, fallback_list)
-    try:
-        conn = get_connection()
-        rows = conn.execute(
-            "SELECT nama_item FROM master_settings WHERE kategori_induk = ? AND status_aktif = 'Aktif' ORDER BY id ASC",
-            (kategori_induk,)
-        ).fetchall()
-        conn.close()
-        items = [r["nama_item"] for r in rows if r["nama_item"]]
-        return items if items else fallback_list
-    except Exception:
-        return fallback_list
-
-# ==============================================================================
-# 6.1 INISIALISASI HALAMAN & DATABASE PERMANEN (SQLITE WAL MODE)
-# ==============================================================================
+# ------------------------------------------------------------------------------
+# 6.1 KONFIGURASI HALAMAN & INISIALISASI DATABASE PERMANEN
+# ------------------------------------------------------------------------------
 st.set_page_config(
     page_title="Sahabat Try Out CPNS 2026 — Simulasi CAT BKN",
-    page_icon="🏛️",
+    page_icon="🎓",
     layout="wide",
     initial_sidebar_state="collapsed"
 )
 
-init_db()
+init_database()
 
-# ==============================================================================
-# 6.2 CUSTOM CSS GLASSMORPHISM & ELEGAN PROFESIONAL (PLUS JAKARTA SANS + INTER)
-# Palet Resmi: Deep Navy #0A192F | Indigo #4F46E5 | Gold #F59E0B | Teal #0D9488
-# ==============================================================================
+# ------------------------------------------------------------------------------
+# 6.2 CUSTOM CSS PROFESIONAL (PLUS JAKARTA SANS & INTER)
+# ------------------------------------------------------------------------------
 st.markdown("""
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
 <style>
-    :root {
-        --navy-900: #0A192F;
-        --indigo-600: #4F46E5;
-        --gold-500: #F59E0B;
-        --teal-600: #0D9488;
-    }
-    html, body, [class*="css"] {
-        font-family: 'Inter', sans-serif;
-    }
-    h1, h2, h3, h4, .font-display {
-        font-family: 'Plus Jakarta Sans', sans-serif !important;
-        letter-spacing: -0.02em;
-    }
-    .main { background-color: #F8FAFC; }
-    [data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"] {
-        display: none !important;
-    }
-    .glass-topbar {
-        background: rgba(255, 255, 255, 0.94);
-        backdrop-filter: blur(12px);
-        border: 1px solid #E2E8F0;
-        border-left: 4px solid #4F46E5;
-        border-radius: 16px;
-        padding: 14px 20px;
-        margin-bottom: 18px;
-        box-shadow: 0 4px 16px rgba(10, 25, 47, 0.05);
-    }
-    .hero-banner {
-        background: linear-gradient(135deg, #0A192F 0%, #162447 52%, #4F46E5 100%);
-        color: #FFFFFF;
-        padding: 32px 34px;
-        border-radius: 24px;
-        border-bottom: 4px solid #F59E0B;
-        box-shadow: 0 20px 35px -10px rgba(10, 25, 47, 0.30);
-        margin-bottom: 22px;
-    }
-    .gold-vip-banner {
-        background: linear-gradient(135deg, #0A192F 0%, #1E293B 58%, #92400E 100%);
-        color: #FFFFFF;
-        padding: 28px 32px;
-        border-radius: 24px;
-        border: 1px solid rgba(245, 158, 11, 0.55);
-        border-bottom: 4px solid #F59E0B;
-        box-shadow: 0 20px 35px -10px rgba(146, 64, 14, 0.28);
-        margin-bottom: 22px;
-    }
-    .teal-skb-banner {
-        background: linear-gradient(135deg, #0A192F 0%, #0D9488 100%);
-        color: #FFFFFF;
-        padding: 28px 32px;
-        border-radius: 24px;
-        border-bottom: 4px solid #F59E0B;
-        box-shadow: 0 18px 30px -10px rgba(13, 148, 136, 0.28);
-        margin-bottom: 22px;
-    }
-    .bkn-header {
-        background: linear-gradient(90deg, #0A192F 0%, #0C4A6E 55%, #0D9488 100%);
-        color: #FFFFFF;
-        padding: 18px 24px;
-        border-radius: 14px;
-        border-bottom: 4px solid #F59E0B;
-        margin-bottom: 16px;
-        box-shadow: 0 8px 20px rgba(10, 25, 47, 0.22);
-    }
-    .bkn-question-bar {
-        background: #F1F5F9;
-        border: 1px solid #CBD5E1;
-        border-left: 4px solid #4F46E5;
-        border-radius: 10px;
-        padding: 10px 16px;
-        margin-bottom: 12px;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 8px;
-    }
-    .pkg-card {
-        background: #FFFFFF;
-        border: 1px solid #E2E8F0;
-        border-top: 4px solid #4F46E5;
-        border-radius: 20px;
-        padding: 22px;
-        box-shadow: 0 10px 25px -5px rgba(10, 25, 47, 0.06);
-        height: 100%;
-    }
-    .pkg-card-skb {
-        border-top: 4px solid #0D9488;
-        background: linear-gradient(180deg, #F0FDFA 0%, #FFFFFF 35%);
-    }
-    .pkg-card-gold {
-        border-top: 4px solid #F59E0B;
-        background: linear-gradient(180deg, #FFFBEB 0%, #FFFFFF 38%);
-    }
-    .kpi-modern {
-        background: #FFFFFF;
-        border: 1px solid #E2E8F0;
-        border-radius: 18px;
-        padding: 18px 20px;
-        box-shadow: 0 4px 12px rgba(10, 25, 47, 0.04);
-    }
-    .rekom-card {
-        background: #FFF1F2;
-        border-left: 5px solid #E11D48;
-        padding: 14px 16px;
-        border-radius: 12px;
-        margin-bottom: 10px;
-    }
-    .rekom-card-med {
-        background: #FFFBEB;
-        border-left: 5px solid #F59E0B;
-    }
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
+
+html, body, [class*="css"] {
+    font-family: 'Inter', sans-serif;
+}
+h1, h2, h3, h4, .font-display {
+    font-family: 'Plus Jakarta Sans', sans-serif !important;
+}
+.glass-topbar {
+    background: rgba(255, 255, 255, 0.92);
+    border: 1px solid #E2E8F0;
+    border-radius: 16px;
+    padding: 12px 18px;
+    margin-bottom: 14px;
+    box-shadow: 0 4px 16px rgba(10, 25, 47, 0.04);
+}
+.hero-banner {
+    background: linear-gradient(135deg, #0A192F 0%, #112240 55%, #312E81 100%);
+    color: #FFFFFF;
+    padding: 28px 32px;
+    border-radius: 22px;
+    border: 1px solid rgba(79, 70, 229, 0.35);
+    box-shadow: 0 12px 30px rgba(10, 25, 47, 0.14);
+    margin-bottom: 18px;
+}
+.gold-vip-banner {
+    background: linear-gradient(135deg, #0A192F 0%, #1E293B 55%, #78350F 100%);
+    color: #FFFFFF;
+    padding: 26px 30px;
+    border-radius: 22px;
+    border: 1px solid rgba(245, 158, 11, 0.45);
+    box-shadow: 0 12px 30px rgba(120, 53, 15, 0.18);
+    margin-bottom: 18px;
+}
+.teal-skb-banner {
+    background: linear-gradient(135deg, #0A192F 0%, #134E4A 60%, #0D9488 100%);
+    color: #FFFFFF;
+    padding: 26px 30px;
+    border-radius: 22px;
+    border: 1px solid rgba(13, 148, 136, 0.45);
+    box-shadow: 0 12px 30px rgba(13, 148, 136, 0.16);
+    margin-bottom: 18px;
+}
+.kpi-modern {
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 16px;
+    padding: 16px 18px;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+}
+.pkg-card {
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-top: 4px solid #4F46E5;
+    border-radius: 18px;
+    padding: 18px;
+    min-height: 215px;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+}
+.pkg-card-gold {
+    border-top: 4px solid #F59E0B;
+    background: linear-gradient(180deg, #FFFBEB 0%, #FFFFFF 45%);
+}
+.pkg-card-skb {
+    border-top: 4px solid #0D9488;
+}
+.bkn-header {
+    background: linear-gradient(90deg, #082F49 0%, #0C4A6E 50%, #082F49 100%);
+    color: #FFFFFF;
+    padding: 16px 22px;
+    border-radius: 16px;
+    border-bottom: 4px solid #F59E0B;
+    margin-bottom: 14px;
+}
+.bkn-question-bar {
+    background: #F1F5F9;
+    border: 1px solid #CBD5E1;
+    border-radius: 10px;
+    padding: 10px 14px;
+    margin-bottom: 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.rekom-card {
+    background: #FFF1F2;
+    border: 1px solid #FECDD3;
+    border-left: 5px solid #E11D48;
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin-bottom: 10px;
+}
+.rekom-card-med {
+    background: #FFFBEB;
+    border: 1px solid #FDE68A;
+    border-left: 5px solid #D97706;
+}
 </style>
 """, unsafe_allow_html=True)
 
@@ -177,7 +150,7 @@ if "low_bandwidth_mode" not in st.session_state:
 active_user = st.session_state.get("authenticated_user", None)
 
 # ==============================================================================
-# 6.3 NAVIGASI MULTI-ROLE UI (9 ALUR TERSTRUKTUR & BERSIH TANPA PEMBANDING)
+# 6.3 NAVIGASI MULTI-ROLE UI (9 ALUR TERSTRUKTUR TERMASUK ERD & DEPLOYMENT)
 # ==============================================================================
 if active_user is None:
     menu_options = [
@@ -191,22 +164,26 @@ else:
     if role_now == "Member Gratis":
         menu_options = [
             "3. UI Member Gratis",
-            "8. Simulasi CAT Sistem BKN (Acak Random)"
+            "8. Simulasi CAT Sistem BKN (Acak Random)",
+            "9. Skema Database ERD & Panduan Deployment"
         ]
     elif role_now == "Member Premium SKD":
         menu_options = [
             "4. UI Member Premium SKD",
-            "8. Simulasi CAT Sistem BKN (Acak Random)"
+            "8. Simulasi CAT Sistem BKN (Acak Random)",
+            "9. Skema Database ERD & Panduan Deployment"
         ]
     elif role_now == "Member Premium SKB":
         menu_options = [
             "5. UI Member Premium SKB",
-            "8. Simulasi CAT Sistem BKN (Acak Random)"
+            "8. Simulasi CAT Sistem BKN (Acak Random)",
+            "9. Skema Database ERD & Panduan Deployment"
         ]
     elif role_now == "Member Gold (SKD & SKB)":
         menu_options = [
             "6. UI Member Gold (SKD & SKB)",
-            "8. Simulasi CAT Sistem BKN (Acak Random)"
+            "8. Simulasi CAT Sistem BKN (Acak Random)",
+            "9. Skema Database ERD & Panduan Deployment"
         ]
     else:
         menu_options = [
@@ -507,6 +484,17 @@ elif selected_role in (
                 st.session_state.active_nav_menu = "8. Simulasi CAT Sistem BKN (Acak Random)"
                 st.rerun()
 
+    # Tampilkan Daftar Paket Aktif dari Database sesuai Tier Member
+    conn_m = get_connection()
+    df_member_pkgs = pd.read_sql_query(
+        "SELECT kode_paket, nama_paket, kategori_ujian, jumlah_tryout, jumlah_soal, durasi_menit, deskripsi_singkat FROM packages WHERE status_paket='Aktif' AND akses_tier=?",
+        conn_m, params=(tier_name,)
+    )
+    conn_m.close()
+    if not df_member_pkgs.empty:
+        st.subheader(f"📦 Daftar Paket Try Out Aktif untuk {tier_name}")
+        st.dataframe(df_member_pkgs, use_container_width=True, hide_index=True)
+
     st.divider()
     c_eval1, c_eval2 = st.columns(2)
     with c_eval1:
@@ -569,11 +557,13 @@ elif selected_role == "7. UI Member Operator & Admin":
     with tab_soal_op:
         st.subheader("Template & Unggah Massal Bank Soal (Excel / CSV)")
         dl1, dl2, up_col = st.columns([1, 1, 2])
-        if os.path.exists("Template_Soal_CPNS_2026.xlsx"):
-            with open("Template_Soal_CPNS_2026.xlsx", "rb") as fx:
+        p_xlsx = os.path.join(APP_ROOT, "Template_Soal_CPNS_2026.xlsx")
+        p_csv = os.path.join(APP_ROOT, "Template_Soal_CPNS_2026.csv")
+        if os.path.exists(p_xlsx):
+            with open(p_xlsx, "rb") as fx:
                 dl1.download_button("📥 Unduh Template Excel (.xlsx)", fx, file_name="Template_Soal_CPNS_2026.xlsx", use_container_width=True)
-        if os.path.exists("Template_Soal_CPNS_2026.csv"):
-            with open("Template_Soal_CPNS_2026.csv", "rb") as fc:
+        if os.path.exists(p_csv):
+            with open(p_csv, "rb") as fc:
                 dl2.download_button("📥 Unduh Template CSV (.csv)", fc, file_name="Template_Soal_CPNS_2026.csv", use_container_width=True)
 
         uploaded_file = up_col.file_uploader("Unggah File Soal (.xlsx atau .csv):", type=["xlsx", "csv"])
@@ -1295,7 +1285,9 @@ elif selected_role == "8. Simulasi CAT Sistem BKN (Acak Random)":
                     rincian_tkp = " | ".join([f"**{lbl}** (Bobot {opt['score']})" for lbl, opt in sorted_opts])
                     best_lbl, best_opt = sorted_opts[0]
                     st.info(
-                        f"🎯 **Pemetaan Bobot TKP (Skala 5–4–3–2–1 | Kosong = 0):** {rincian_tkp}\n\n"
+                        f"🎯 **Pemetaan Bobot TKP (Skala 5–4–3–2–1 | Kosong = 0):** {rincian_tkp}
+
+"
                         f"🏆 **Analisis Jawaban Tertinggi (Skor 5 — Opsi {best_lbl}):** {best_opt['text']}"
                     )
                 st.caption(f"Jawaban Anda: **{ans_lbl}** (Skor: {pts_now}) | Pembahasan Resmi: {q['pembahasan']}")
@@ -1380,77 +1372,85 @@ elif selected_role == "8. Simulasi CAT Sistem BKN (Acak Random)":
                     st.rerun()
 
 # ==============================================================================
-# 9. SKEMA DATABASE ERD & PANDUAN DEPLOYMENT GITHUB / STREAMLIT / HOSTINGER
+# 9. SKEMA DATABASE ERD & PANDUAN DEPLOYMENT (GITHUB, STREAMLIT & HOSTINGER)
 # ==============================================================================
 elif selected_role == "9. Skema Database ERD & Panduan Deployment":
-    st.title("🗄️ Skema Database Inti (ERD) & Panduan Deployment Produksi")
-    st.caption("Arsitektur Basis Data SQLite WAL Mode Persisten + Panduan Upload Langsung ke GitHub, Streamlit Cloud & Hostinger.")
+    st.title("🗄️ Skema Database Inti (ERD) & Arsitektur Deployment")
+    st.caption("Dokumentasi arsitektur relasional SQLite WAL persisten dan struktur 4 folder output siap produksi.")
 
-    t_erd, t_gh, t_hs = st.tabs([
-        "📐 Entity Relationship Design (ERD) & DDL SQL",
-        "🚀 Panduan Upload GitHub & Streamlit Cloud",
-        "🌐 Panduan Deploy & Update Aman Hostinger"
+    tab_erd, tab_deploy = st.tabs([
+        "📐 Entity Relationship Diagram (8 Tabel Inti)",
+        "🚀 Panduan Upload GitHub, Streamlit Cloud & Hostinger"
     ])
 
-    with t_erd:
+    with tab_erd:
         st.markdown("""
-        ### Relasi Inti Database (`sahabat_cpns_2026.db`)
-        - **`users`** (`1`) $\\rightarrow$ **`exam_sessions`** (`N`) via `user_nik` (Kode ID Peserta otomatis tanpa NIK KTP).
-        - **`exam_sessions`** (`1`) $\\rightarrow$ **`exam_session_answers`** (`N`) via `session_id` (`ON DELETE CASCADE`).
-        - **`master_settings`** (`1`) $\\rightarrow$ Mengendalikan opsi *Pilih Paket Keanggotaan*, *Mode Waktu CAT*, dan *Jenis Penetapan Formasi* secara terpusat ke seluruh formulir sistem.
-        - **`packages`**, **`questions`**, **`news_announcements`**, dan **`audit_logs`** tersimpan permanen di folder `data_persistent/`.
+        ```text
+        +-----------------------------------+       +---------------------------------------+
+        |              users                |       |           master_settings             |
+        +-----------------------------------+       +---------------------------------------+
+        | PK id (INTEGER)                   |       | PK id (INTEGER)                       |
+        | UQ nik (Kode Peserta Otomatis)    |       |    kategori_induk (PAKET/WAKTU/FORMASI)|
+        |    nama_lengkap, email, no_hp     |       | UQ kode_item, nama_item               |
+        |    password_hash (SHA-256)        |       |    nilai_numerik, keterangan          |
+        |    role_tier, mode_disabilitas    |       |    status_aktif                       |
+        |    jenis_formasi, status_akun     |       +---------------------------------------+
+        |    skor_skd_2024, draft_cat_json  |
+        +-----------------+-----------------+       +---------------------------------------+
+                          | 1                       |               packages                |
+                          |                         +---------------------------------------+
+                          | N                       | PK id (INTEGER)                       |
+        +-----------------v-----------------+       | UQ kode_paket, nama_paket             |
+        |          exam_sessions            |       |    kategori_ujian, akses_tier         |
+        +-----------------------------------+       |    jumlah_tryout, jumlah_soal         |
+        | PK id (INTEGER)                   |       |    durasi_menit, harga_rp             |
+        | FK user_nik -> users.nik          |       |    deskripsi_singkat, status_paket    |
+        |    jenis_ujian, waktu_selesai     |       +---------------------------------------+
+        |    skor_twk, skor_tiu, skor_tkp   |
+        |    skor_skb_murni, skor_skb_akhir |       +---------------------------------------+
+        |    status_pg, rekomendasi_ringkas |       |              questions                |
+        +-----------------+-----------------+       +---------------------------------------+
+                          | 1                       | PK id (INTEGER)                       |
+                          |                         | UQ kode_soal, jenis_tes, sub_materi   |
+                          | N                       |    difficulty_level (Basic/Int/HOTS)  |
+        +-----------------v-----------------+       |    pertanyaan, opsi_a..opsi_e         |
+        |       exam_session_answers        |       |    bobot_a..bobot_e, pembahasan       |
+        +-----------------------------------+       |    status_soal, created_by            |
+        | PK id (INTEGER)                   |       +---------------------------------------+
+        | FK session_id -> exam_sessions.id |
+        | FK kode_soal -> questions.kode    |       +-------------------+-------------------+
+        |    jawaban_user, skor_diperoleh   |       | news_announcements|    audit_logs     |
+        |    durasi_detik                   |       +-------------------+-------------------+
+        +-----------------------------------+
+        ```
         """)
-        st.code("""CREATE TABLE users (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    nik TEXT UNIQUE NOT NULL,
-    nama_lengkap TEXT NOT NULL,
-    email TEXT UNIQUE NOT NULL,
-    password_hash TEXT NOT NULL,
-    role_tier TEXT NOT NULL DEFAULT 'Member Gratis',
-    mode_disabilitas TEXT NOT NULL DEFAULT 'Reguler (100m SKD / 90m SKB)',
-    jenis_formasi TEXT NOT NULL DEFAULT 'Umum',
-    skor_skd_2024 INTEGER NOT NULL DEFAULT 0,
-    status_akun TEXT NOT NULL DEFAULT 'Aktif',
-    created_at TEXT NOT NULL
-);
+        conn_erd = get_connection()
+        stats_tables = []
+        for tbl_name in ["users", "packages", "questions", "master_settings", "news_announcements", "exam_sessions", "exam_session_answers", "audit_logs"]:
+            cnt = conn_erd.execute(f"SELECT COUNT(*) FROM {tbl_name}").fetchone()[0]
+            stats_tables.append({"Nama Tabel": tbl_name, "Jumlah Record Tersimpan": cnt, "Mode Persistensi": "SQLite WAL (Permanen)"})
+        conn_erd.close()
+        st.dataframe(pd.DataFrame(stats_tables), use_container_width=True, hide_index=True)
 
-CREATE TABLE master_settings (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    kategori_induk TEXT NOT NULL, -- PAKET_KEANGGOTAAN | MODE_WAKTU_CAT | JENIS_FORMASI
-    kode_item TEXT UNIQUE NOT NULL,
-    nama_item TEXT NOT NULL,
-    nilai_numerik INTEGER NOT NULL DEFAULT 0,
-    keterangan TEXT DEFAULT '',
-    status_aktif TEXT NOT NULL DEFAULT 'Aktif',
-    created_at TEXT NOT NULL
-);
-
-CREATE TABLE questions (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    kode_soal TEXT UNIQUE NOT NULL,
-    jenis_tes TEXT NOT NULL, -- TWK | TIU | TKP | SKB
-    sub_materi TEXT NOT NULL,
-    difficulty_level TEXT NOT NULL DEFAULT 'Intermediate', -- Basic / Standard | Intermediate | HOTS & FR
-    pertanyaan TEXT NOT NULL,
-    opsi_a TEXT, opsi_b TEXT, opsi_c TEXT, opsi_d TEXT, opsi_e TEXT,
-    bobot_a INT, bobot_b INT, bobot_c INT, bobot_d INT, bobot_e INT,
-    pembahasan TEXT NOT NULL,
-    status_soal TEXT NOT NULL DEFAULT 'Terbit'
-);""", language="sql")
-
-    with t_gh:
-        st.info("📁 Gunakan seluruh isi folder **`01_Siap_Upload_Github_Streamlit`** dan unggah langsung ke root repositori GitHub Anda (tanpa membungkus folder tambahan).")
-        st.markdown("""
-        **Daftar File yang Wajib Di-upload ke GitHub:**
-        1. `app.py` (Aplikasi utama Streamlit)
-        2. `config_regulasi.py` (Regulasi KepmenPANRB No. 674 Tahun 2026)
-        3. `database.py` (Mesin database SQLite WAL & Data Induk)
-        4. `cat_engine.py` (Mesin penilaian & diagnostik CAT)
-        5. `requirements.txt` (Dependensi Python)
-        6. `.streamlit/config.toml` (Tema visual profesional)
-        7. `Template_Soal_CPNS_2026.xlsx` & `Template_Soal_CPNS_2026.csv`
-        8. `.gitignore` & `README.md`
-        """)
-
-    with t_hs:
-        st.success("🔒 Gunakan folder **`03_Siap_Upload_Hostinger`** untuk deployment awal dan **`04_Update_Sistem_Hostinger_Tanpa_Ganggu_Data`** saat melakukan pembaruan aplikasi tanpa menghapus database peserta.")
+    with tab_deploy:
+        d1, d2 = st.columns(2)
+        with d1:
+            with st.container(border=True):
+                st.markdown("#### 🐙 Folder `01_Siap_Upload_Github_Streamlit`")
+                st.write("Upload seluruh isi folder ini langsung ke **root repositori GitHub** tanpa folder pembungkus tambahan:")
+                st.markdown("""
+                - `app.py` (Aplikasi utama multi-role)
+                - `config_regulasi.py` (KepmenPANRB 674/2026)
+                - `database.py` (SQLite WAL & Pengacak soal)
+                - `cat_engine.py` (Penilaian & Diagnostik)
+                - `requirements.txt` & `.streamlit/config.toml`
+                - `Template_Soal_CPNS_2026.xlsx` & `.csv`
+                """)
+        with d2:
+            with st.container(border=True):
+                st.markdown("#### 🌐 Folder `02`, `03`, dan `04` (Hostinger & Update Aman)")
+                st.markdown("""
+                - **`02_Update_Sistem_Tanpa_Ganggu_Data`**: Berisi `migrate_safe.py` untuk backup otomatis & penambahan kolom baru tanpa menghapus data peserta/soal.
+                - **`03_Siap_Upload_Hostinger`**: Berisi aplikasi lengkap + `Dockerfile`, `docker-compose.yml`, dan `nginx_hostinger.conf`.
+                - **`04_Update_Sistem_Hostinger_Tanpa_Ganggu_Data`**: Berisi `safe_update_hostinger.sh` untuk update VPS Hostinger dengan volume `data_persistent/` tetap aman.
+                """)

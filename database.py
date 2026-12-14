@@ -1,24 +1,27 @@
 """
-MESIN DATABASE PERSISTEN SAHABAT TRY OUT CPNS 2026
-Mendukung SQLite WAL Mode, Enkripsi SHA-256, Auto-Migrasi Skema Tanpa Kehilangan Data,
-Data Induk Terintegrasi (Paket Keanggotaan, Mode Waktu CAT, Jenis Penetapan Formasi),
-Seeding Akun Admin Utama (idihermansyah677@gmail.com), serta Pengacak Soal & Opsi Anti-Kerja Sama.
+MODUL DATABASE SQLITE WAL PERSISTEN, AUTO-MIGRASI AMAN & PENGACAK SOAL CAT BKN
+Menjamin seluruh data (User, Paket, Admin/Operator, Bank Soal, Data Induk, Berita, Sesi Ujian) tersimpan permanen.
 """
 import os
-import random
-import hashlib
 import sqlite3
+import hashlib
+import random
 from datetime import datetime
 
-DB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data_persistent")
-os.makedirs(DB_DIR, exist_ok=True)
-DB_PATH = os.path.join(DB_DIR, "sahabat_cpns_2026.db")
+APP_DIR = os.path.dirname(os.path.abspath(__file__))
+DATA_DIR = os.path.join(APP_DIR, "data_persistent")
+os.makedirs(DATA_DIR, exist_ok=True)
+DB_PATH = os.path.join(DATA_DIR, "sahabat_cpns_2026.db")
+
 
 def hash_password(raw_password: str) -> str:
-    salt = "SAHABAT_CPNS_2026_SALT_KEPMENPANRB_674"
+    """Menghasilkan hash SHA-256 tergaram (salted) untuk keamanan kata sandi."""
+    salt = "SAHABAT_CPNS_2026_SALT"
     return hashlib.sha256(f"{salt}:{raw_password}".encode("utf-8")).hexdigest()
 
+
 def get_connection():
+    """Membuka koneksi SQLite mode WAL dengan proteksi concurrency dan foreign keys."""
     conn = sqlite3.connect(DB_PATH, timeout=30.0, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode = WAL;")
@@ -26,30 +29,13 @@ def get_connection():
     conn.execute("PRAGMA foreign_keys = ON;")
     return conn
 
-def log_activity(actor_email: str, aksi: str, detail: str):
-    try:
-        conn = get_connection()
-        now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        conn.execute(
-            "INSERT INTO audit_logs (actor_email, aksi, detail, created_at) VALUES (?, ?, ?, ?)",
-            (actor_email, aksi, detail, now)
-        )
-        conn.commit()
-        conn.close()
-    except Exception:
-        pass
 
-def _ensure_column(cur, table_name: str, col_name: str, col_ddl: str):
-    cur.execute(f"PRAGMA table_info({table_name})")
-    existing_cols = [r[1] for r in cur.fetchall()]
-    if col_name not in existing_cols:
-        cur.execute(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_ddl}")
-
-def init_db():
+def init_database():
+    """Inisialisasi skema 8 tabel inti, auto-migrasi aman, dan seeding data awal."""
     conn = get_connection()
     cur = conn.cursor()
 
-    # 1. Tabel Users (Member, Operator, Admin Utama)
+    # 1. Tabel Users (Tanpa kolom input NIK KTP di registrasi demi kenyamanan peserta)
     cur.execute("""
     CREATE TABLE IF NOT EXISTS users (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -58,27 +44,27 @@ def init_db():
         email TEXT UNIQUE NOT NULL,
         password_hash TEXT NOT NULL DEFAULT '',
         no_hp TEXT DEFAULT '',
-        instansi_tujuan TEXT DEFAULT 'Umum / Instansi Pusat',
+        instansi_tujuan TEXT DEFAULT 'Kementerian / Pemerintah Daerah',
         role_tier TEXT NOT NULL DEFAULT 'Member Gratis',
         mode_disabilitas TEXT NOT NULL DEFAULT 'Reguler (100m SKD / 90m SKB)',
         jenis_formasi TEXT NOT NULL DEFAULT 'Umum',
         nilai_tpk_kdkmp INTEGER NOT NULL DEFAULT 0,
         skor_skd_2024 INTEGER NOT NULL DEFAULT 0,
         status_akun TEXT NOT NULL DEFAULT 'Aktif',
-        draft_cat_json TEXT DEFAULT NULL,
         last_login TEXT DEFAULT NULL,
+        draft_cat_json TEXT DEFAULT NULL,
         created_at TEXT NOT NULL
     )
     """)
 
-    # 2. Tabel Paket Try Out
+    # 2. Tabel Packages (Paket Try Out & Kuota)
     cur.execute("""
     CREATE TABLE IF NOT EXISTS packages (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         kode_paket TEXT UNIQUE NOT NULL,
         nama_paket TEXT NOT NULL,
-        kategori_ujian TEXT NOT NULL DEFAULT 'SKD',
-        akses_tier TEXT NOT NULL DEFAULT 'Member Gratis',
+        kategori_ujian TEXT NOT NULL,
+        akses_tier TEXT NOT NULL,
         jumlah_tryout INTEGER NOT NULL DEFAULT 1,
         jumlah_soal INTEGER NOT NULL DEFAULT 110,
         durasi_menit INTEGER NOT NULL DEFAULT 100,
@@ -89,14 +75,14 @@ def init_db():
     )
     """)
 
-    # 3. Tabel Bank Soal (TWK, TIU, TKP, SKB)
+    # 3. Tabel Questions (Bank Soal TWK, TIU, TKP, SKB)
     cur.execute("""
     CREATE TABLE IF NOT EXISTS questions (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         kode_soal TEXT UNIQUE NOT NULL,
         jenis_tes TEXT NOT NULL,
         sub_materi TEXT NOT NULL,
-        difficulty_level TEXT NOT NULL DEFAULT 'Intermediate',
+        difficulty_level TEXT NOT NULL DEFAULT 'Basic / Standard',
         pertanyaan TEXT NOT NULL,
         opsi_a TEXT NOT NULL,
         opsi_b TEXT NOT NULL,
@@ -108,69 +94,14 @@ def init_db():
         bobot_c INTEGER NOT NULL DEFAULT 0,
         bobot_d INTEGER NOT NULL DEFAULT 0,
         bobot_e INTEGER NOT NULL DEFAULT 0,
-        pembahasan TEXT NOT NULL,
+        pembahasan TEXT DEFAULT '',
         status_soal TEXT NOT NULL DEFAULT 'Terbit',
         created_by TEXT DEFAULT 'system',
         created_at TEXT NOT NULL
     )
     """)
 
-    # 4. Tabel Berita & Pengumuman
-    cur.execute("""
-    CREATE TABLE IF NOT EXISTS news_announcements (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        jenis_konten TEXT NOT NULL DEFAULT 'Pengumuman',
-        judul TEXT NOT NULL,
-        ringkasan TEXT NOT NULL,
-        isi_lengkap TEXT NOT NULL,
-        prioritas TEXT NOT NULL DEFAULT 'Normal',
-        penulis_email TEXT NOT NULL,
-        status_tayang TEXT NOT NULL DEFAULT 'Terbit',
-        created_at TEXT NOT NULL
-    )
-    """)
-
-    # 5. Tabel Riwayat Sesi Ujian CAT & Detail Jawaban
-    cur.execute("""
-    CREATE TABLE IF NOT EXISTS exam_sessions (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        user_nik TEXT NOT NULL,
-        jenis_ujian TEXT NOT NULL,
-        skor_twk INTEGER NOT NULL DEFAULT 0,
-        skor_tiu INTEGER NOT NULL DEFAULT 0,
-        skor_tkp INTEGER NOT NULL DEFAULT 0,
-        skor_skb_murni REAL NOT NULL DEFAULT 0,
-        skor_skb_akhir REAL NOT NULL DEFAULT 0,
-        status_pg TEXT NOT NULL DEFAULT 'SELESAI',
-        rekomendasi_ringkas TEXT DEFAULT '',
-        waktu_selesai TEXT NOT NULL
-    )
-    """)
-
-    cur.execute("""
-    CREATE TABLE IF NOT EXISTS exam_session_answers (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        session_id INTEGER NOT NULL,
-        kode_soal TEXT NOT NULL,
-        jawaban_user TEXT NOT NULL,
-        skor_diperoleh INTEGER NOT NULL DEFAULT 0,
-        durasi_detik INTEGER NOT NULL DEFAULT 0,
-        FOREIGN KEY (session_id) REFERENCES exam_sessions(id) ON DELETE CASCADE
-    )
-    """)
-
-    # 6. Tabel Audit Logs
-    cur.execute("""
-    CREATE TABLE IF NOT EXISTS audit_logs (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        actor_email TEXT NOT NULL,
-        aksi TEXT NOT NULL,
-        detail TEXT NOT NULL,
-        created_at TEXT NOT NULL
-    )
-    """)
-
-    # 7. Tabel Data Induk Sistem (Terintegrasi ke Registrasi, Paket, Member & CAT)
+    # 4. Tabel Master Settings (Pengaturan Data Induk Terintegrasi ke Semua Sistem)
     cur.execute("""
     CREATE TABLE IF NOT EXISTS master_settings (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -184,266 +115,275 @@ def init_db():
     )
     """)
 
-    # Auto-Migrasi aman apabila file DB dari versi lama sudah ada
-    for col, ddl in [
-        ("password_hash", "TEXT NOT NULL DEFAULT ''"),
-        ("no_hp", "TEXT DEFAULT ''"),
-        ("instansi_tujuan", "TEXT DEFAULT 'Umum / Instansi Pusat'"),
-        ("mode_disabilitas", "TEXT NOT NULL DEFAULT 'Reguler (100m SKD / 90m SKB)'"),
-        ("jenis_formasi", "TEXT NOT NULL DEFAULT 'Umum'"),
-        ("nilai_tpk_kdkmp", "INTEGER NOT NULL DEFAULT 0"),
-        ("skor_skd_2024", "INTEGER NOT NULL DEFAULT 0"),
-        ("status_akun", "TEXT NOT NULL DEFAULT 'Aktif'"),
-        ("draft_cat_json", "TEXT DEFAULT NULL"),
-        ("last_login", "TEXT DEFAULT NULL"),
-    ]:
-        _ensure_column(cur, "users", col, ddl)
+    # 5. Tabel News & Announcements
+    cur.execute("""
+    CREATE TABLE IF NOT EXISTS news_announcements (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        jenis_konten TEXT NOT NULL,
+        judul TEXT NOT NULL,
+        ringkasan TEXT NOT NULL,
+        isi_lengkap TEXT NOT NULL,
+        prioritas TEXT NOT NULL DEFAULT 'Normal',
+        penulis_email TEXT NOT NULL,
+        status_tayang TEXT NOT NULL DEFAULT 'Terbit',
+        created_at TEXT NOT NULL
+    )
+    """)
 
-    for col, ddl in [
-        ("kategori_ujian", "TEXT NOT NULL DEFAULT 'SKD'"),
-        ("akses_tier", "TEXT NOT NULL DEFAULT 'Member Gratis'"),
-        ("jumlah_tryout", "INTEGER NOT NULL DEFAULT 1"),
-        ("jumlah_soal", "INTEGER NOT NULL DEFAULT 110"),
-        ("durasi_menit", "INTEGER NOT NULL DEFAULT 100"),
-        ("harga_rp", "INTEGER NOT NULL DEFAULT 0"),
-        ("deskripsi_singkat", "TEXT DEFAULT ''"),
-        ("status_paket", "TEXT NOT NULL DEFAULT 'Aktif'"),
-    ]:
-        _ensure_column(cur, "packages", col, ddl)
+    # 6. Tabel Exam Sessions (Riwayat Hasil Ujian CAT)
+    cur.execute("""
+    CREATE TABLE IF NOT EXISTS exam_sessions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_nik TEXT NOT NULL,
+        jenis_ujian TEXT NOT NULL,
+        skor_twk INTEGER DEFAULT 0,
+        skor_tiu INTEGER DEFAULT 0,
+        skor_tkp INTEGER DEFAULT 0,
+        skor_skb_murni REAL DEFAULT 0,
+        skor_skb_akhir REAL DEFAULT 0,
+        status_pg TEXT DEFAULT 'MENUNGGU',
+        rekomendasi_ringkas TEXT DEFAULT '',
+        waktu_selesai TEXT NOT NULL
+    )
+    """)
 
-    for col, ddl in [
-        ("difficulty_level", "TEXT NOT NULL DEFAULT 'Intermediate'"),
-        ("status_soal", "TEXT NOT NULL DEFAULT 'Terbit'"),
-        ("created_by", "TEXT DEFAULT 'system'"),
-    ]:
-        _ensure_column(cur, "questions", col, ddl)
+    # 7. Tabel Exam Session Answers (Log Jawaban & Kecepatan Detik per Butir)
+    cur.execute("""
+    CREATE TABLE IF NOT EXISTS exam_session_answers (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id INTEGER NOT NULL,
+        kode_soal TEXT NOT NULL,
+        jawaban_user TEXT NOT NULL,
+        skor_diperoleh INTEGER NOT NULL DEFAULT 0,
+        durasi_detik INTEGER NOT NULL DEFAULT 0
+    )
+    """)
 
-    for col, ddl in [
-        ("user_nik", "TEXT NOT NULL DEFAULT ''"),
+    # 8. Tabel Audit Logs (Jejak Audit Aktivitas Sistem)
+    cur.execute("""
+    CREATE TABLE IF NOT EXISTS audit_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        actor_email TEXT NOT NULL,
+        aksi TEXT NOT NULL,
+        detail TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    )
+    """)
+
+    # Auto-migrasi aman jika database berasal dari versi sebelumnya
+    cur.execute("PRAGMA table_info(packages)")
+    pkg_cols = [r[1] for r in cur.fetchall()]
+    if "jumlah_tryout" not in pkg_cols:
+        cur.execute("ALTER TABLE packages ADD COLUMN jumlah_tryout INTEGER NOT NULL DEFAULT 1")
+
+    cur.execute("PRAGMA table_info(exam_sessions)")
+    sess_cols = [r[1] for r in cur.fetchall()]
+    for col_name, col_ddl in [
+        ("user_nik", "TEXT NOT NULL DEFAULT 'GUEST'"),
         ("jenis_ujian", "TEXT NOT NULL DEFAULT 'SKD'"),
-        ("skor_twk", "INTEGER NOT NULL DEFAULT 0"),
-        ("skor_tiu", "INTEGER NOT NULL DEFAULT 0"),
-        ("skor_tkp", "INTEGER NOT NULL DEFAULT 0"),
-        ("skor_skb_murni", "REAL NOT NULL DEFAULT 0"),
-        ("skor_skb_akhir", "REAL NOT NULL DEFAULT 0"),
-        ("status_pg", "TEXT NOT NULL DEFAULT 'SELESAI'"),
+        ("skor_twk", "INTEGER DEFAULT 0"),
+        ("skor_tiu", "INTEGER DEFAULT 0"),
+        ("skor_tkp", "INTEGER DEFAULT 0"),
+        ("skor_skb_murni", "REAL DEFAULT 0"),
+        ("skor_skb_akhir", "REAL DEFAULT 0"),
+        ("status_pg", "TEXT DEFAULT 'TERSIMPAN'"),
         ("rekomendasi_ringkas", "TEXT DEFAULT ''"),
         ("waktu_selesai", "TEXT NOT NULL DEFAULT ''"),
     ]:
-        _ensure_column(cur, "exam_sessions", col, ddl)
+        if col_name not in sess_cols:
+            cur.execute(f"ALTER TABLE exam_sessions ADD COLUMN {col_name} {col_ddl}")
 
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-    # Seeding Akun Admin Utama (idihermansyah677@gmail.com / Ped2nncdba*) & Akun Role
-    admin_hash = hash_password("Ped2nncdba*")
-    default_pass_hash = hash_password("CPNS2026*")
-    seed_users = [
-        ("ADM-2026-0001", "Idi Hermansyah (Admin Utama)", "idihermansyah677@gmail.com", admin_hash, "085290324023", "Pusat Sistem CAT BKN", "Admin Utama", "Reguler (100m SKD / 90m SKB)", "Umum", 0, 0),
-        ("OPR-2026-0002", "Operator Bank Soal 01", "operator@sahabatcpns.id", default_pass_hash, "081200000002", "Tim Validator Soal", "Member Operator", "Reguler (100m SKD / 90m SKB)", "Umum", 0, 0),
-        ("USR-2026-0003", "Rizky Pratama, S.Kom.", "rizky.gratis@sahabatcpns.id", default_pass_hash, "081234567801", "Kementerian Keuangan", "Member Gratis", "Reguler (100m SKD / 90m SKB)", "Umum", 0, 0),
-        ("USR-2026-0004", "Nadia Putri, S.E.", "nadia.skd@sahabatcpns.id", default_pass_hash, "081234567802", "Kementerian PANRB", "Member Premium SKD", "Reguler (100m SKD / 90m SKB)", "Umum", 0, 432),
-        ("USR-2026-0005", "Ahmad Fauzi, S.Tr.Kom.", "ahmad.skb@sahabatcpns.id", default_pass_hash, "081234567803", "Badan Kepegawaian Negara", "Member Premium SKB", "Reguler (100m SKD / 90m SKB)", "KDKMP / KNMP", 120, 415),
-        ("USR-2026-0006", "Dr. Siti Aisyah, M.Si.", "aisyah.gold@sahabatcpns.id", default_pass_hash, "081234567804", "Kementerian Kesehatan", "Member Gold (SKD & SKB)", "Reguler (100m SKD / 90m SKB)", "Umum", 0, 448),
-    ]
-    for u in seed_users:
+    # Seed Admin Utama: idihermansyah677@gmail.com / Ped2nncdba*
+    cur.execute("SELECT id FROM users WHERE email = ?", ("idihermansyah677@gmail.com",))
+    if not cur.fetchone():
         cur.execute("""
-            INSERT OR IGNORE INTO users (
-                nik, nama_lengkap, email, password_hash, no_hp, instansi_tujuan,
-                role_tier, mode_disabilitas, jenis_formasi, nilai_tpk_kdkmp, skor_skd_2024, status_akun, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Aktif', ?)
-        """, (*u, now))
+        INSERT INTO users (
+            nik, nama_lengkap, email, password_hash, no_hp, instansi_tujuan,
+            role_tier, mode_disabilitas, jenis_formasi, status_akun, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Aktif', ?)
+        """, (
+            "ADM-2026-0001",
+            "Idi Hermansyah (Admin Utama)",
+            "idihermansyah677@gmail.com",
+            hash_password("Ped2nncdba*"),
+            "085290324023",
+            "Administrator Pusat Sahabat CPNS",
+            "Admin Utama",
+            "Reguler (100m SKD / 90m SKB)",
+            "Umum",
+            now
+        ))
 
-    cur.execute("""
-        UPDATE users SET password_hash = ?, role_tier = 'Admin Utama', status_akun = 'Aktif'
-        WHERE email = 'idihermansyah677@gmail.com'
-    """, (admin_hash,))
-
-    # Seeding Data Induk Sistem (Paket Keanggotaan, Mode Waktu CAT, Jenis Penetapan Formasi)
-    seed_master_data = [
-        ("PAKET_KEANGGOTAAN", "TIER-GRATIS", "Member Gratis", 0, "Akses 1x Try Out SKD Basic / Standard (110 Soal • 100 Menit) + Simulasi Kilat 10 Soal (10 Menit)."),
-        ("PAKET_KEANGGOTAAN", "TIER-PREM-SKD", "Member Premium SKD", 5, "Akses 5x Try Out SKD Intermediate (110 Soal • 100 Menit) + Pembahasan Lengkap."),
-        ("PAKET_KEANGGOTAAN", "TIER-PREM-SKB", "Member Premium SKB", 5, "Akses 5x Try Out SKB Intermediate (100 Soal • 90 Menit) + Simulasi Kompetensi Bidang."),
-        ("PAKET_KEANGGOTAAN", "TIER-GOLD-VIP", "Member Gold (SKD & SKB)", 15, "Akses VIP 10x Try Out SKD HOTS & FR (110 Soal • 100 Menit) + 5x Try Out SKB HOTS & FR (100 Soal • 90 Menit)."),
-        ("MODE_WAKTU_CAT", "WAKTU-REGULER", "Reguler (100m SKD / 90m SKB)", 100, "Standar waktu CAT BKN pelamar umum sesuai Diktum F.2.a & G.3.a KepmenPANRB 674/2026."),
-        ("MODE_WAKTU_CAT", "WAKTU-DISABILITAS", "Disabilitas Netra (130m SKD / 120m SKB)", 130, "Waktu khusus pelamar disabilitas sensorik netra sesuai Diktum F.2.b & G.3.b KepmenPANRB 674/2026."),
-        ("JENIS_FORMASI", "FORMASI-UMUM", "Umum", 0, "Penetapan kebutuhan formasi umum instansi pusat dan daerah."),
-        ("JENIS_FORMASI", "FORMASI-KDKMP", "KDKMP / KNMP", 10, "Penetapan kebutuhan SDM Koperasi Desa/Kelurahan Merah Putih & Kampung Nelayan Merah Putih (Afirmasi +10% SKB).")
+    # Seed Data Induk Sistem (Terintegrasi ke Registrasi, Manajemen Member, Paket & CAT)
+    default_master = [
+        ("PAKET_KEANGGOTAAN", "TIER-GRATIS", "Member Gratis", 1, "1x Try Out SKD Basic / Standard (110 Soal • 100 Menit)", "Aktif"),
+        ("PAKET_KEANGGOTAAN", "TIER-PREM-SKD", "Member Premium SKD", 5, "5x Try Out SKD Intermediate (110 Soal • 100 Menit)", "Aktif"),
+        ("PAKET_KEANGGOTAAN", "TIER-PREM-SKB", "Member Premium SKB", 5, "5x Try Out SKB Intermediate (100 Soal • 90 Menit)", "Aktif"),
+        ("PAKET_KEANGGOTAAN", "TIER-GOLD-VIP", "Member Gold (SKD & SKB)", 15, "10x SKD HOTS & FR + 5x SKB HOTS & FR", "Aktif"),
+        ("MODE_WAKTU_CAT", "WAKTU-REGULER", "Reguler (100m SKD / 90m SKB)", 100, "Diktum F.2.a & G.3.a KepmenPANRB 674/2026", "Aktif"),
+        ("MODE_WAKTU_CAT", "WAKTU-DISABILITAS", "Disabilitas Netra (130m SKD / 120m SKB)", 130, "Diktum F.2.b & G.3.b Pelamar Disabilitas Sensorik Netra", "Aktif"),
+        ("JENIS_FORMASI", "FORMASI-UMUM", "Umum", 0, "Penetapan Kebutuhan Umum CPNS TA 2026", "Aktif"),
+        ("JENIS_FORMASI", "FORMASI-KDKMP-KNMP", "KDKMP / KNMP", 10, "Afirmasi +10% Nilai Maksimal SKB (Diktum G.6 KepmenPANRB 674/2026)", "Aktif"),
     ]
-    for m_kat, m_kode, m_nama, m_val, m_ket in seed_master_data:
+    for kat, kode, nama, val, ket, st_akt in default_master:
         cur.execute("""
-            INSERT OR IGNORE INTO master_settings (
-                kategori_induk, kode_item, nama_item, nilai_numerik, keterangan, status_aktif, created_at
-            ) VALUES (?, ?, ?, ?, ?, 'Aktif', ?)
-        """, (m_kat, m_kode, m_nama, m_val, m_ket, now))
+        INSERT OR IGNORE INTO master_settings (kategori_induk, kode_item, nama_item, nilai_numerik, keterangan, status_aktif, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        """, (kat, kode, nama, val, ket, st_akt, now))
 
-    # Seeding Paket Try Out Resmi
-    seed_packages = [
-        ("PKT-FREE-01", "Paket Gratis Pengenalan CAT 2026", "SKD", "Member Gratis", 1, 110, 100, 0, "1x Try Out SKD Dasar (110 Soal • 100 Menit) + Simulasi Kilat 10 Soal (10 Menit)."),
-        ("PKT-PREM-SKD", "Paket Premium SKD Intensif (5 Try Out)", "SKD", "Member Premium SKD", 5, 110, 100, 99000, "5x Try Out SKD Intermediate (110 Soal • 100 Menit) + Analitik Diagnostik."),
-        ("PKT-PREM-SKB", "Paket Premium SKB Spesialis (5 Try Out)", "SKB_100", "Member Premium SKB", 5, 100, 90, 119000, "5x Try Out SKB Intermediate (100 Soal • 90 Menit) + Kalkulator Afirmasi +10%."),
-        ("PKT-GOLD-VIP", "Paket Gold VIP Bundling (10 SKD + 5 SKB)", "BUNDLING_GOLD", "Member Gold (SKD & SKB)", 15, 110, 100, 179000, "10x Try Out SKD HOTS & FR (110 Soal • 100 Menit) + 5x Try Out SKB HOTS & FR (100 Soal • 90 Menit)."),
+    # Seed Paket Try Out Default
+    default_packages = [
+        ("PKT-GRATIS-01", "Paket Simulasi Gratis SKD Dasar", "SKD", "Member Gratis", 1, 110, 100, 0, "1x Try Out SKD 110 soal (100 menit) tingkat Basic / Standard + Simulasi Kilat 10 soal.", "Aktif"),
+        ("PKT-SKD-INT", "Paket Premium SKD (5 Try Out)", "SKD", "Member Premium SKD", 5, 110, 100, 99000, "5x Try Out SKD 110 soal (100 menit) tingkat Intermediate + Analisis Diagnostik Lengkap.", "Aktif"),
+        ("PKT-SKB-INT", "Paket Premium SKB Formasi (5 Try Out)", "SKB_100", "Member Premium SKB", 5, 100, 90, 119000, "5x Try Out SKB 100 soal (90 menit) tingkat Intermediate + Evaluasi Formasi.", "Aktif"),
+        ("PKT-GOLD-VIP", "Paket Gold VIP (10 SKD + 5 SKB HOTS & FR)", "BUNDLING_GOLD", "Member Gold (SKD & SKB)", 15, 110, 100, 179000, "10x Try Out SKD (110 soal) + 5x Try Out SKB (100 soal) tingkat HOTS & FR + Pembahasan Lengkap.", "Aktif"),
     ]
-    for p in seed_packages:
+    for pk in default_packages:
         cur.execute("""
-            INSERT OR IGNORE INTO packages (
-                kode_paket, nama_paket, kategori_ujian, akses_tier, jumlah_tryout,
-                jumlah_soal, durasi_menit, harga_rp, deskripsi_singkat, status_paket, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Aktif', ?)
-        """, (*p, now))
+        INSERT OR IGNORE INTO packages (
+            kode_paket, nama_paket, kategori_ujian, akses_tier, jumlah_tryout,
+            jumlah_soal, durasi_menit, harga_rp, deskripsi_singkat, status_paket, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (*pk, now))
 
-    # Seeding Berita & Pengumuman Resmi 2026
+    # Seed Berita & Pengumuman Awal
     cur.execute("SELECT COUNT(*) FROM news_announcements")
     if cur.fetchone()[0] == 0:
-        seed_news = [
-            (
-                "Pengumuman",
-                "Pembaruan Kisi-Kisi SKD & SKB Sesuai KepmenPANRB Nomor 674 Tahun 2026",
-                "Materi TWK kini mencakup Bahasa Indonesia dan TIU Verbal mencakup Penalaran Induktif.",
-                "Berdasarkan Keputusan Menteri PANRB Nomor 674 Tahun 2026, SKD dilaksanakan dalam 100 menit (130 menit bagi disabilitas sensorik netra) dengan 110 butir soal (30 TWK, 35 TIU, 45 TKP). Seluruh simulasi pada platform Sahabat Try Out CPNS telah disesuaikan dengan regulasi terbaru.",
-                "Penting",
-                "idihermansyah677@gmail.com",
-                now
-            ),
-            (
-                "Berita",
-                "Ketentuan Afirmasi +10% Nilai Maksimal SKB bagi Pelamar SDM KDKMP & KNMP",
-                "Pelamar KDKMP/KNMP yang memenuhi ketentuan memperoleh tambahan 10% dari nilai maksimal SKB.",
-                "Sesuai Diktum G.6 dan G.7 KepmenPANRB No. 674 Tahun 2026, peserta seleksi pengadaan SDM Koperasi Desa/Kelurahan Merah Putih (KDKMP) dan Kampung Nelayan Merah Putih (KNMP) berhak atas penambahan nilai sebesar 10% dari nilai maksimal SKB.",
-                "Normal",
-                "idihermansyah677@gmail.com",
-                now
-            )
-        ]
-        for n in seed_news:
-            cur.execute("""
-                INSERT INTO news_announcements (
-                    jenis_konten, judul, ringkasan, isi_lengkap, prioritas, penulis_email, status_tayang, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, 'Terbit', ?)
-            """, n)
-
-    # Seeding Bank Soal Berstandar KepmenPANRB No. 674 Tahun 2026
-    seed_questions = [
-        ("TWK-2026-001", "TWK", "Bahasa Indonesia", "Basic / Standard",
-         "Cermati kalimat berikut: 'Digitalisasi pelayanan publik di instansi daerah terus diakselerasi guna meminimalisir praktik maladministrasi.' Perbaikan kata tidak baku sesuai EYD V adalah...",
-         "Mengubah 'meminimalisir' menjadi 'meminimalkan'", "Mengubah 'diakselerasi' menjadi 'di akselerasi'",
-         "Mengubah 'praktik' menjadi 'praktek'", "Mengubah 'maladministrasi' menjadi 'mal-administrasi'",
-         "Mengubah 'publik' menjadi 'public'", 5, 0, 0, 0, 0,
-         "Bentuk baku dalam KBBI dan EYD V adalah 'meminimalkan', sedangkan 'meminimalisir' merupakan bentuk tidak baku serapan."),
-        ("TWK-2026-002", "TWK", "Empat Konsensus Kebangsaan", "Intermediate",
-         "Dalam sistem ketatanegaraan Indonesia pasca-amandemen UUD NRI Tahun 1945, lembaga negara yang berwenang memutus sengketa kewenangan lembaga negara yang kewenangannya diberikan oleh UUD adalah...",
-         "Mahkamah Konstitusi (MK)", "Mahkamah Agung (MA)", "Komisi Yudisial (KY)",
-         "Majelis Permusyawaratan Rakyat (MPR)", "Dewan Perwakilan Daerah (DPD)", 5, 0, 0, 0, 0,
-         "Pasal 24C ayat (1) UUD NRI Tahun 1945 menegaskan Mahkamah Konstitusi berwenang memutus sengketa kewenangan lembaga negara yang kewenangannya diberikan oleh UUD."),
-        ("TWK-2026-003", "TWK", "Integritas & Bela Negara", "HOTS & FR",
-         "Seorang pejabat pembuat komitmen menolak tawaran gratifikasi berupa fasilitas perjalanan dinas luar negeri dari rekanan pemenang tender meskipun proyek telah selesai diaudit. Sikap tersebut mencerminkan dimensi integritas ASN yaitu...",
-         "Keteguhan moral dan konsistensi antara nilai kejujuran dengan tindakan tanpa dipengaruhi pengawasan eksternal",
-         "Kepatuhan administratif semata karena khawatir sanksi kepegawaian",
-         "Upaya menjaga citra personal di hadapan pimpinan instansi",
-         "Penerapan prinsip kehati-hatian agar tidak melanggar kode etik rekanan",
-         "Bentuk netralitas birokrasi terhadap pelaku usaha swasta", 5, 0, 0, 0, 0,
-         "Sesuai Diktum F.1.a.2 KepmenPANRB 674/2026, integritas diukur melalui keselarasan pikiran, perkataan, sikap, dan tindakan berdasarkan kejujuran dan keteguhan moral."),
-        ("TWK-2026-004", "TWK", "Nasionalisme", "Basic / Standard",
-         "Wujud pengamalan nilai nasionalisme dalam pelayanan aparatur sipil negara di wilayah kepulauan terluar Indonesia adalah...",
-         "Memberikan standar pelayanan publik yang setara tanpa membedakan suku, bahasa daerah, maupun asal-usul warga",
-         "Mengutamakan penggunaan bahasa daerah setempat dalam seluruh dokumen resmi negara",
-         "Membatasi kerja sama antarinstansi hanya pada wilayah administratif yang sama",
-         "Menyeragamkan seluruh adat istiadat lokal agar selaras dengan budaya nasional",
-         "Menunda layanan administrasi bagi warga yang belum fasih berbahasa Indonesia", 5, 0, 0, 0, 0,
-         "Nasionalisme ASN diwujudkan dengan penghargaan terhadap keberagaman serta pelayanan adil demi persatuan dan kesatuan bangsa."),
-        ("TIU-2026-001", "TIU", "Verbal - Penalaran Induktif", "HOTS & FR",
-         "Data evaluasi layanan terpadu selama empat triwulan menunjukkan bahwa setiap kali waktu antrean digital dipangkas di bawah 10 menit, indeks kepuasan masyarakat naik rata-rata 14% dan pengaduan turun 35%. Generalisasi induktif yang paling berpeluang benar adalah...",
-         "Efisiensi waktu tunggu layanan digital berkorelasi positif dengan peningkatan kepuasan masyarakat",
-         "Seluruh keluhan masyarakat hanya disebabkan oleh lamanya waktu antrean loket fisik",
-         "Indeks kepuasan masyarakat pasti mencapai 100% apabila antrean ditiadakan sepenuhnya",
-         "Penambahan loket fisik tidak lagi diperlukan di seluruh instansi pemerintah daerah",
-         "Pengaduan masyarakat tidak pernah terjadi pada instansi yang sudah memiliki aplikasi digital", 5, 0, 0, 0, 0,
-         "Penalaran induktif merumuskan generalisasi yang paling berpeluang benar berdasarkan tren data empiris tanpa klaim absolut."),
-        ("TIU-2026-002", "TIU", "Verbal - Silogisme", "Intermediate",
-         "Semua peserta seleksi CPNS yang lolos ke tahap SKB telah memenuhi Nilai Ambang Batas SKD. Sebagian pelamar formasi Pranata Komputer tidak memenuhi Nilai Ambang Batas SKD. Simpulan yang paling tepat adalah...",
-         "Sebagian pelamar formasi Pranata Komputer tidak lolos ke tahap SKB",
-         "Semua pelamar formasi Pranata Komputer lolos ke tahap SKB",
-         "Sebagian peserta yang lolos ke tahap SKB bukan pelamar formasi Pranata Komputer",
-         "Semua yang memenuhi Nilai Ambang Batas SKD adalah pelamar Pranata Komputer",
-         "Tidak ada pelamar Pranata Komputer yang lolos ke tahap SKB", 5, 0, 0, 0, 0,
-         "Dengan modus tollens pada sebagian anggota himpunan, pelamar yang tidak memenuhi ambang batas SKD pasti tidak lolos ke tahap SKB."),
-        ("TIU-2026-003", "TIU", "Numerik - Deret Angka", "Basic / Standard",
-         "Tentukan suku berikutnya dari barisan bilangan berikut: 3, 8, 15, 24, 35, ...",
-         "48", "46", "49", "45", "50", 5, 0, 0, 0, 0,
-         "Pola selisih bertingkat: +5, +7, +9, +11, maka suku berikutnya adalah 35 + 13 = 48."),
-        ("TIU-2026-004", "TIU", "Numerik - Perbandingan Kuantitatif", "Intermediate",
-         "Sebuah tim beranggotakan 12 analis dapat menyelesaikan audit data dalam 15 hari. Jika P adalah jumlah hari yang dibutuhkan 18 analis dengan kecepatan kerja sama untuk menyelesaikan pekerjaan tersebut, dan Q = 10 hari, maka hubungan P dan Q adalah...",
-         "P = Q", "P > Q", "P < Q", "P = 2Q", "Hubungan P dan Q tidak dapat ditentukan", 5, 0, 0, 0, 0,
-         "Perbandingan berbalik nilai: 12 x 15 = 18 x P -> P = 180 / 18 = 10 hari. Karena Q = 10, maka P = Q."),
-        ("TIU-2026-005", "TIU", "Verbal - Analitis", "HOTS & FR",
-         "Lima berkas usulan (P, Q, R, S, T) diverifikasi berurutan. Q diperiksa sebelum R tetapi setelah P. S diperiksa tepat sebelum T, dan T diperiksa sebelum P. Berkas yang diperiksa pada urutan ketiga adalah...",
-         "P", "S", "T", "Q", "R", 5, 0, 0, 0, 0,
-         "Urutan logis dari awal ke akhir: S -> T -> P -> Q -> R. Dengan demikian berkas urutan ketiga adalah P."),
-        ("TKP-2026-001", "TKP", "Anti Radikalisme", "HOTS & FR",
-         "Dalam grup komunikasi internal unit kerja, seorang rekan membagikan tautan berisi narasi ekstrem yang mendiskreditkan kelompok masyarakat tertentu serta mengajak menolak kebijakan resmi negara. Sikap Anda sebagai ASN adalah...",
-         "Mengingatkan secara santun dan objektif di grup agar menjaga netralitas ruang kerja dari paham intoleran serta melaporkannya kepada pimpinan unit sesuai prosedur",
-         "Menghubungi rekan tersebut secara pribadi untuk menyarankan agar unggahan segera dihapus",
-         "Mengabaikan pesan tersebut agar tidak menimbulkan perdebatan di dalam grup kerja",
-         "Segera keluar dari grup diskusi sebagai bentuk penolakan secara diam-diam",
-         "Meneruskan tautan tersebut ke grup lain untuk menanyakan kebenaran informasinya", 5, 4, 3, 2, 1,
-         "Opsi A memperoleh skor tertinggi (5) karena menunjukkan ketegasan mencegah radikalisme secara santun, objektif, dan melapor melalui jalur hierarki resmi."),
-        ("TKP-2026-002", "TKP", "Pelayanan Publik", "Basic / Standard",
-         "Saat loket pelayanan mendekati jam istirahat, masih terdapat seorang lansia dari daerah terpencil yang kebingungan melengkapi formulir permohonan layanan. Tindakan Anda adalah...",
-         "Membantu memandu pengisian formulir dengan ramah hingga tuntas sebelum bergantian jam istirahat",
-         "Meminta rekan piket lain untuk menggantikan sementara Anda beristirahat tepat waktu",
-         "Memberikan brosur panduan pengisian agar dibaca sendiri oleh pemohon selama jam istirahat",
-         "Meminta pemohon kembali lagi setelah jam istirahat siang selesai",
-         "Menjelaskan secara singkat bahwa sistem antrean sudah ditutup otomatis", 5, 4, 3, 2, 1,
-         "Pelayanan publik prima mengutamakan respons cekatan, empati kepada kelompok rentan, dan penyelesaian layanan tanpa pamrih (Skor 5)."),
-        ("TKP-2026-003", "TKP", "Adaptasi TIK", "Intermediate",
-         "Instansi Anda meluncurkan aplikasi tanda tangan elektronik dan disposisi digital baru, namun beberapa pegawai senior di tim Anda kesulitan mengoperasikannya sehingga menghambat alur surat. Langkah Anda adalah...",
-         "Membuat panduan ringkas bergambar dan mendampingi praktik langsung pegawai senior hingga mahir menggunakan aplikasi",
-         "Mengusulkan kepada kepala bagian agar diadakan pelatihan resmi dari tim IT",
-         "Membantu menginputkan dokumen milik pegawai senior setiap kali mereka meminta bantuan",
-         "Membiarkan mereka belajar mandiri dari buku manual resmi aplikasi",
-         "Tetap menggunakan disposisi kertas manual khusus untuk pegawai senior tersebut", 5, 4, 3, 2, 1,
-         "Adaptasi TIK terbaik memadukan pemanfaatan teknologi secara etis serta transfer pengetahuan kolaboratif agar seluruh tim bertransformasi (Skor 5)."),
-        ("TKP-2026-004", "TKP", "Profesionalisme & Jejaring Kerja", "Intermediate",
-         "Anda ditugaskan memimpin tim lintas bidang dengan tenggat laporan kinerja dalam 3 hari, namun terjadi perbedaan metode analisis data antaranggota tim. Sikap Anda adalah...",
-         "Memfasilitasi rapat koordinasi singkat untuk menyepakati standar indikator utama dan membagi tugas secara proporsional sesuai tenggat",
-         "Mengambil alih seluruh penyusunan laporan seorang diri agar selesai tepat waktu",
-         "Meminta pimpinan unit menentukan metode mana yang harus dipakai tim",
-         "Membiarkan masing-masing anggota menyusun laporan dengan formatnya sendiri",
-         "Mengajukan perpanjangan tenggat waktu laporan kepada pimpinan", 5, 4, 3, 2, 1,
-         "Profesionalisme dan jejaring kerja diwujudkan melalui kepemimpinan kolaboratif yang menyatukan perbedaan demi target organisasi (Skor 5)."),
-        ("SKB-2026-001", "SKB", "Tata Kelola TI & Keamanan Siber", "Intermediate",
-         "Dalam standar manajemen keamanan informasi ISO/IEC 27001 pada instansi pemerintahan, prinsip yang menjamin bahwa data dan informasi hanya dapat diakses oleh pihak yang memiliki otorisasi sah adalah...",
-         "Confidentiality (Kerahasiaan)", "Integrity (Keutuhan)", "Availability (Ketersediaan)",
-         "Non-repudiation (Nir-sangkal)", "Interoperability (Interoperabilitas)", 5, 0, 0, 0, 0,
-         "Confidentiality memastikan informasi sensitif hanya diakses oleh entitas yang berwenang."),
-        ("SKB-2026-002", "SKB", "Basis Data Relasional & SQL", "HOTS & FR",
-         "Untuk mencegah anomali pembaruan (update anomaly) dan ketergantungan transitif pada perancangan basis data sistem kepegawaian nasional, tabel relasional minimal harus memenuhi bentuk normal...",
-         "Third Normal Form (3NF)", "First Normal Form (1NF)", "Second Normal Form (2NF)",
-         "Unnormalized Form (UNF)", "Denormalized Star Schema", 5, 0, 0, 0, 0,
-         "Third Normal Form (3NF) menghilangkan seluruh ketergantungan fungsional transitif atribut non-kunci terhadap primary key."),
-        ("SKB-2026-003", "SKB", "Manajemen ASN & Regulasi", "Basic / Standard",
-         "Sesuai regulasi manajemen Aparatur Sipil Negara, pengembangan kompetensi pegawai negeri sipil dilaksanakan melalui pendekatan pembelajaran terintegrasi untuk menjamin tercapainya...",
-         "Standar kompetensi jabatan dan kinerja organisasi",
-         "Kenaikan pangkat otomatis tanpa penilaian kinerja",
-         "Pemindahan jabatan lintas instansi setiap tahun",
-         "Pengurangan jam kerja operasional pelayanan publik",
-         "Penghapusan evaluasi sasaran kinerja pegawai", 5, 0, 0, 0, 0,
-         "Pengembangan kompetensi ASN diarahkan untuk memenuhi standar kompetensi jabatan dan mendukung pencapaian kinerja organisasi.")
-    ]
-    for q in seed_questions:
         cur.execute("""
-            INSERT OR IGNORE INTO questions (
+        INSERT INTO news_announcements (jenis_konten, judul, ringkasan, isi_lengkap, prioritas, penulis_email, status_tayang, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, 'Terbit', ?)
+        """, (
+            "Pengumuman",
+            "Standar Resmi Simulasi CAT CPNS TA 2026 (KepmenPANRB No. 674/2026)",
+            "Seluruh paket Try Out SKD (110 soal / 100 menit) dan SKB (80/100 soal / 90 menit) telah disesuaikan dengan KepmenPANRB No. 674 Tahun 2026.",
+            "Materi SKD kini mencakup TWK Bahasa Indonesia dan TIU Penalaran Induktif dengan ambang batas TWK 65, TIU 80, dan TKP 166. Untuk aktivasi paket berbayar, lakukan transfer ke BRI 5733 0102 0163 535 An. Idi Hermansyah atau BSI 1171168879 An. Idi Hermansyah dan konfirmasi ke WA 085290324023.",
+            "Penting",
+            "idihermansyah677@gmail.com",
+            now
+        ))
+
+    # Seed Bank Soal Awal Representatif (TWK, TIU, TKP, SKB sesuai KepmenPANRB 674/2026)
+    cur.execute("SELECT COUNT(*) FROM questions")
+    if cur.fetchone()[0] == 0:
+        sample_bank = [
+            ("TWK-2026-001", "TWK", "Bahasa Indonesia", "Basic / Standard",
+             "Perbaikan penulisan kata tidak baku pada kalimat 'Pemerintah terus meminimalisir praktik maladministrasi di unit layanan publik' sesuai EYD V adalah...",
+             "Mengubah meminimalisir menjadi meminimalkan", "Mengubah praktik menjadi praktek", "Mengubah maladministrasi menjadi mal-administrasi",
+             "Mengubah unit menjadi yunit", "Mengubah publik menjadi pubik", 5, 0, 0, 0, 0,
+             "Bentuk baku sesuai KBBI dan EYD V adalah 'meminimalkan', bukan 'meminimalisir'."),
+            ("TWK-2026-002", "TWK", "Empat Konsensus Kebangsaan", "Intermediate",
+             "Lembaga negara yang berwenang memutus sengketa kewenangan lembaga negara yang kewenangannya diberikan oleh UUD NRI Tahun 1945 adalah...",
+             "Mahkamah Agung", "Mahkamah Konstitusi", "Komisi Yudisial", "Majelis Permusyawaratan Rakyat", "Dewan Perwakilan Daerah",
+             0, 5, 0, 0, 0,
+             "Pasal 24C ayat (1) UUD NRI Tahun 1945 menegaskan kewenangan Mahkamah Konstitusi memutus sengketa kewenangan antarlembaga negara."),
+            ("TWK-2026-003", "TWK", "Integritas", "HOTS & FR",
+             "Seorang pejabat pembuat komitmen menolak gratifikasi berupa fasilitas perjalanan dinas dari rekanan penyedia barang meskipun paket pengadaan telah selesai diaudit. Sikap tersebut mencerminkan dimensi integritas...",
+             "Kepatuhan administratif semata", "Keteguhan moral dan kemandirian dari konflik kepentingan", "Kehati-hatian prosedural",
+             "Loyalitas terhadap atasan langsung", "Efisiensi anggaran negara", 0, 5, 0, 0, 0,
+             "Integritas sejati tetap dijaga baik saat diawasi maupun setelah proses pengawasan selesai guna mencegah konflik kepentingan."),
+            ("TWK-2026-004", "TWK", "Nasionalisme", "Basic / Standard",
+             "Pengutamaan penggunaan produk dalam negeri dalam pengadaan barang dan jasa pemerintah merupakan wujud nyata pengamalan nilai...",
+             "Nasionalisme ekonomi untuk kemandirian bangsa", "Eksklusivisme daerah tertentu", "Sentralisasi kewenangan anggaran",
+             "Liberalisasi perdagangan bebas", "Formalitas administratif pengadaan", 5, 0, 0, 0, 0,
+             "Cinta tanah air dan penguatan kemandirian ekonomi nasional merupakan inti nilai nasionalisme ASN."),
+            ("TWK-2026-005", "TWK", "Bela Negara", "Intermediate",
+             "Kesadaran bela negara bagi ASN di era transformasi digital terutama diwujudkan melalui...",
+             "Menjaga keamanan informasi negara serta menangkal disinformasi yang mengancam keutuhan NKRI",
+             "Membagikan seluruh dokumen rapat internal ke media sosial demi transparansi",
+             "Menolak seluruh teknologi asing tanpa evaluasi",
+             "Menyerahkan keamanan data sepenuhnya kepada pihak ketiga",
+             "Mengabaikan literasi keamanan siber", 5, 0, 0, 0, 0,
+             "Kemampuan awal bela negara sesuai profesi ASN mencakup perlindungan informasi negara dan ketahanan siber."),
+            ("TIU-2026-001", "TIU", "Verbal - Penalaran Induktif", "HOTS & FR",
+             "Evaluasi 4 triwulan menunjukkan setiap pemangkasan waktu antrean layanan digital di bawah 10 menit diikuti kenaikan indeks kepuasan publik rata-rata 14%. Generalisasi induktif yang paling berpeluang benar adalah...",
+             "Seluruh keluhan masyarakat disebabkan antrean loket", "Efisiensi waktu tunggu layanan digital berkorelasi positif dengan kepuasan publik",
+             "Loket fisik harus ditutup total di seluruh daerah", "Kepuasan masyarakat pasti 100% tanpa antrean", "Layanan manual selalu buruk",
+             0, 5, 0, 0, 0,
+             "Penalaran induktif menarik generalisasi yang paling didukung tren data tanpa melampaui batas bukti."),
+            ("TIU-2026-002", "TIU", "Numerik - Deret Angka", "Basic / Standard",
+             "Tentukan nilai suku berikutnya dari deret angka: 3, 8, 15, 24, 35, ...",
+             "44", "46", "48", "50", "52", 0, 0, 5, 0, 0,
+             "Selisih bertingkat +5, +7, +9, +11, maka berikutnya +13 sehingga 35 + 13 = 48."),
+            ("TIU-2026-003", "TIU", "Verbal - Silogisme", "Intermediate",
+             "Semua ASN wajib menjunjung netralitas dalam pemilu. Sebagian pegawai di instansi X adalah ASN. Kesimpulan yang sah adalah...",
+             "Semua pegawai di instansi X wajib netral", "Sebagian pegawai di instansi X wajib menjunjung netralitas dalam pemilu",
+             "Tidak ada pegawai instansi X yang menjadi ASN", "Semua yang netral adalah pegawai instansi X", "Sebagian ASN tidak wajib netral",
+             0, 5, 0, 0, 0,
+             "Premis universal positif + partikular positif menghasilkan kesimpulan partikular positif."),
+            ("TIU-2026-004", "TIU", "Numerik - Perbandingan Kuantitatif", "Intermediate",
+             "Jika P = 3/5 dari 150 dan Q = 45% dari 200, maka hubungan yang tepat antara P dan Q adalah...",
+             "P = Q", "P > Q", "P < Q", "2P = Q", "Hubungan P dan Q tidak dapat ditentukan",
+             5, 0, 0, 0, 0,
+             "P = (3/5) x 150 = 90; Q = 0,45 x 200 = 90. Jadi P = Q."),
+            ("TKP-2026-001", "TKP", "Anti Radikalisme", "HOTS & FR",
+             "Rekan kerja membagikan tautan berisi narasi intoleran dan penolakan ideologi negara di grup diskusi internal unit. Tindakan paling tepat sebagai ASN adalah...",
+             "Mengingatkan secara santun dan objektif agar ruang kerja tetap netral serta melaporkan konten tersebut kepada pimpinan unit",
+             "Mengabaikan pesan agar tidak memicu perdebatan",
+             "Keluar diam-diam dari grup diskusi kerja",
+             "Membalas dengan nada keras agar rekan tersebut malu",
+             "Meneruskan tautan ke grup lain untuk meminta pendapat",
+             5, 2, 3, 4, 1,
+             "TKP Anti Radikalisme menuntut sikap tegas menolak paham intoleran secara santun, objektif, dan melapor melalui jalur hierarki resmi."),
+            ("TKP-2026-002", "TKP", "Pelayanan Publik", "Basic / Standard",
+             "Seorang warga lanjut usia kebingungan mengisi formulir pendaftaran layanan daring yang baru diterapkan kantor Anda. Sikap Anda adalah...",
+             "Memandu warga tersebut langkah demi langkah dengan ramah hingga permohonannya selesai diproses",
+             "Memintanya membaca panduan di papan pengumuman",
+             "Menyuruhnya pulang dan meminta bantuan keluarganya",
+             "Memberikan brosur tanpa penjelasan lisan",
+             "Memintanya menunggu sampai antrean kosong",
+             5, 3, 1, 2, 4,
+             "Pelayanan publik mengutamakan empati, keramahan, dan solusi nyata bagi kelompok rentan/lansia."),
+            ("TKP-2026-003", "TKP", "Adaptasi TIK", "Intermediate",
+             "Instansi Anda meluncurkan aplikasi tata naskah dinas elektronik baru yang masih terasa rumit bagi sebagian pegawai senior. Langkah Anda adalah...",
+             "Mempelajari fitur aplikasi secara menyeluruh lalu menginisiasi sesi berbagi praktik baik bagi rekan kerja",
+             "Tetap menggunakan cara manual selama belum ditegur",
+             "Mengeluhkan kerumitan aplikasi di media sosial",
+             "Menggunakan aplikasi seperlunya saja",
+             "Menunggu pelatihan resmi tahun depan",
+             5, 1, 2, 3, 4,
+             "Adaptasi TIK menuntut penguasaan mandiri dan kolaborasi aktif membantu rekan sejawat bertransformasi digital."),
+            ("TKP-2026-004", "TKP", "Jejaring Kerja", "Intermediate",
+             "Proyek lintas bidang mengalami keterlambatan karena miskomunikasi jadwal antar tim teknis. Sebagai koordinator pelaksana, sikap Anda adalah...",
+             "Mengadakan rapat sinkronisasi singkat untuk menyelaraskan tenggat waktu dan membagi peran secara transparan",
+             "Menyalahkan tim lain dalam laporan kepada pimpinan",
+             "Mengerjakan seluruh bagian tim lain sendirian tanpa koordinasi",
+             "Menunggu tim lain menghubungi terlebih dahulu",
+             "Menunda pelaporan progres hingga akhir bulan",
+             5, 1, 3, 2, 4,
+             "Jejaring kerja membutuhkan komunikasi proaktif, kolaborasi lintas unit, dan penyelarasan target bersama."),
+            ("SKB-2026-001", "SKB", "Manajemen ASN & Regulasi", "Intermediate",
+             "Berdasarkan Undang-Undang Nomor 20 Tahun 2023 tentang Aparatur Sipil Negara, pegawai ASN terdiri atas...",
+             "PNS dan PPPK", "PNS dan Tenaga Honorer", "Pejabat Struktural dan Fungsional", "PNS Pusat dan Daerah", "PPPK dan Outsourcing",
+             5, 0, 0, 0, 0,
+             "Pasal 5 UU No. 20 Tahun 2023 menetapkan bahwa Pegawai ASN terdiri atas PNS dan PPPK."),
+            ("SKB-2026-002", "SKB", "Sistem Merit & Kinerja ASN", "HOTS & FR",
+             "Prinsip utama pengelolaan ASN berbasis Sistem Merit dalam UU No. 20 Tahun 2023 menekankan pada...",
+             "Kualifikasi, kompetensi, dan kinerja secara adil serta wajar tanpa diskriminasi",
+             "Senioritas masa kerja semata",
+             "Kedekatan personal dengan pejabat pembina kepegawaian",
+             "Asal daerah domisili pelamar",
+             "Rekomendasi organisasi non-pemerintah",
+             5, 0, 0, 0, 0,
+             "Sistem Merit menempatkan kualifikasi, kompetensi, dan kinerja sebagai dasar utama manajemen ASN.")
+        ]
+        for q_row in sample_bank:
+            cur.execute("""
+            INSERT INTO questions (
                 kode_soal, jenis_tes, sub_materi, difficulty_level, pertanyaan,
                 opsi_a, opsi_b, opsi_c, opsi_d, opsi_e,
                 bobot_a, bobot_b, bobot_c, bobot_d, bobot_e,
                 pembahasan, status_soal, created_by, created_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Terbit', 'idihermansyah677@gmail.com', ?)
-        """, (*q, now))
+            """, (*q_row, now))
 
     conn.commit()
     conn.close()
 
+
 def get_master_options(kategori_induk: str, fallback_list: list) -> list:
-    """Mengambil daftar pilihan aktif dari tabel Data Induk Sistem."""
+    """Mengambil daftar pilihan aktif dari tabel Data Induk (master_settings)."""
     try:
         conn = get_connection()
         rows = conn.execute(
@@ -451,138 +391,133 @@ def get_master_options(kategori_induk: str, fallback_list: list) -> list:
             (kategori_induk,)
         ).fetchall()
         conn.close()
-        items = [r["nama_item"] for r in rows if r["nama_item"]]
+        items = [r["nama_item"] for r in rows]
         return items if items else fallback_list
     except Exception:
         return fallback_list
 
-def authenticate_user(email: str, raw_password: str):
-    email_clean = email.strip().lower()
-    if not email_clean or not raw_password:
-        return None, "Email dan kata sandi wajib diisi."
-    conn = get_connection()
-    row = conn.execute("SELECT * FROM users WHERE LOWER(email) = ?", (email_clean,)).fetchone()
-    if not row:
-        conn.close()
-        return None, "Alamat email tidak terdaftar di sistem."
-    user_dict = dict(row)
-    if user_dict.get("password_hash") != hash_password(raw_password):
-        conn.close()
-        return None, "Kata sandi yang Anda masukkan salah."
-    status_now = user_dict.get("status_akun", "Aktif")
-    if status_now == "Menunggu Verifikasi":
-        conn.close()
-        return None, (
-            "Akun Anda berstatus MENUNGGU VERIFIKASI ADMIN (idihermansyah677@gmail.com / WA 085290324023). "
-            "Silakan selesaikan pembayaran melalui Rek. BRI 5733 0102 0163 535 An. Idi Hermansyah atau "
-            "BSI 1171168879 An. Idi Hermansyah lalu konfirmasi ke WhatsApp Admin."
-        )
-    if status_now != "Aktif":
-        conn.close()
-        return None, "Akun Anda sedang berstatus Nonaktif. Silakan hubungi Admin (WA 085290324023)."
 
-    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    conn.execute("UPDATE users SET last_login = ? WHERE id = ?", (now, user_dict["id"]))
-    conn.commit()
-    conn.close()
-    log_activity(email_clean, "LOGIN", f"Login berhasil sebagai {user_dict['role_tier']}")
-    return user_dict, "Login berhasil!"
-
-def register_new_user(nama, email, password, no_hp, instansi, role_tier, mode_disabilitas, jenis_formasi, skor_skd_2024):
-    nama_c = nama.strip()
-    email_c = email.strip().lower()
-    if len(nama_c) < 3:
-        return False, "Nama lengkap minimal 3 karakter."
-    if "@" not in email_c or "." not in email_c:
-        return False, "Format alamat email tidak valid."
-    if len(password) < 6:
-        return False, "Kata sandi minimal 6 karakter."
-
-    is_paid_tier = role_tier in (
-        "Member Premium SKD",
-        "Member Premium SKB",
-        "Member Gold (SKD & SKB)"
-    )
-    initial_status = "Menunggu Verifikasi" if is_paid_tier else "Aktif"
-    auto_tpk_afirmasi = 120 if ("KDKMP" in jenis_formasi or "KNMP" in jenis_formasi) else 0
-
-    auto_participant_id = f"USR-{datetime.now().strftime('%Y%m%d')}-{random.randint(1000, 9999)}"
-    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+def log_activity(actor_email: str, aksi: str, detail: str):
+    """Mencatat jejak audit setiap aktivitas penting ke tabel audit_logs."""
     try:
         conn = get_connection()
-        conn.execute("""
-            INSERT INTO users (
-                nik, nama_lengkap, email, password_hash, no_hp, instansi_tujuan,
-                role_tier, mode_disabilitas, jenis_formasi, nilai_tpk_kdkmp, skor_skd_2024,
-                status_akun, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """, (
-            auto_participant_id, nama_c, email_c, hash_password(password),
-            no_hp.strip(), instansi.strip() or "Umum / Instansi Pusat",
-            role_tier, mode_disabilitas, jenis_formasi,
-            int(auto_tpk_afirmasi), int(skor_skd_2024), initial_status, now
-        ))
+        now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        conn.execute(
+            "INSERT INTO audit_logs (actor_email, aksi, detail, created_at) VALUES (?, ?, ?, ?)",
+            (actor_email, aksi, detail, now)
+        )
         conn.commit()
         conn.close()
-        log_activity(email_c, "REGISTRASI", f"Pendaftaran member baru ({role_tier} | Status: {initial_status}) ID {auto_participant_id}")
-        if is_paid_tier:
-            return True, (
-                f"Pendaftaran {role_tier} berhasil dicatat (ID Peserta: {auto_participant_id}) dengan status MENUNGGU VERIFIKASI ADMIN "
-                f"(idihermansyah677@gmail.com / WA 085290324023). Silakan lakukan pembayaran melalui Rek. BRI 5733 0102 0163 535 "
-                f"An. Idi Hermansyah atau BSI 1171168879 An. Idi Hermansyah, lalu kirim bukti transfer ke WA 085290324023."
-            )
-        return True, f"Pendaftaran Member Gratis berhasil! ID Peserta Anda: {auto_participant_id}. Akun langsung aktif dan siap digunakan pada tab Login."
-    except sqlite3.IntegrityError:
-        return False, "Alamat email sudah terdaftar. Silakan gunakan email lain atau langsung Login."
-    except Exception as e:
-        return False, f"Terjadi kesalahan penyimpanan: {e}"
+    except Exception:
+        pass
 
-def get_randomized_exam_questions(mode_ujian: str, seed_val: int, limit_soal: int = 110, target_difficulty: str = "Semua"):
-    """
-    Mengambil butir soal dari database dengan pengacakan urutan soal DAN pengacakan
-    posisi opsi jawaban (A-E) berbasis seed sesi agar mencegah kerja sama antarpeserta.
-    """
+
+def authenticate_user(email: str, password: str):
+    """Memvalidasi login email & kata sandi serta status verifikasi akun."""
+    if not email.strip() or not password.strip():
+        return None, "Email dan kata sandi wajib diisi."
+    conn = get_connection()
+    row = conn.execute("SELECT * FROM users WHERE LOWER(email) = LOWER(?)", (email.strip(),)).fetchone()
+    if not row:
+        conn.close()
+        return None, "Akun email tidak ditemukan. Silakan daftar terlebih dahulu."
+    if row["password_hash"] != hash_password(password):
+        conn.close()
+        return None, "Kata sandi tidak sesuai."
+    if row["status_akun"] == "Menunggu Verifikasi":
+        conn.close()
+        return None, (
+            "Akun paket berbayar Anda berstatus Menunggu Verifikasi Admin (idihermansyah677@gmail.com / WA 085290324023). "
+            "Silakan transfer melalui BRI 5733 0102 0163 535 An. Idi Hermansyah atau BSI 1171168879 An. Idi Hermansyah."
+        )
+    if row["status_akun"] != "Aktif":
+        conn.close()
+        return None, f"Status akun Anda saat ini: {row['status_akun']}. Hubungi Admin."
+
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    conn.execute("UPDATE users SET last_login = ? WHERE id = ?", (now, row["id"]))
+    conn.commit()
+    user_dict = dict(row)
+    conn.close()
+    log_activity(user_dict["email"], "LOGIN", f"Login berhasil sebagai {user_dict['role_tier']}")
+    return user_dict, f"Selamat datang kembali, {user_dict['nama_lengkap']}!"
+
+
+def register_new_user(nama, email, password, no_hp, instansi, role_tier, mode_disabilitas, jenis_formasi, skor_skd_2024=0):
+    """Mendaftarkan peserta baru tanpa NIK KTP (Kode ID Peserta dibuat otomatis)."""
+    if not nama.strip() or not email.strip() or len(password.strip()) < 6:
+        return False, "Nama lengkap, email aktif, dan kata sandi (minimal 6 karakter) wajib diisi."
+    conn = get_connection()
+    cek = conn.execute("SELECT id FROM users WHERE LOWER(email) = LOWER(?)", (email.strip(),)).fetchone()
+    if cek:
+        conn.close()
+        return False, "Alamat email sudah terdaftar. Silakan gunakan tab Masuk (Login)."
+
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    auto_participant_code = f"CPNS26-{int(datetime.now().timestamp())}-{random.randint(100,999)}"
+    is_paid = role_tier in ("Member Premium SKD", "Member Premium SKB", "Member Gold (SKD & SKB)")
+    status_awal = "Menunggu Verifikasi" if is_paid else "Aktif"
+
+    conn.execute("""
+    INSERT INTO users (
+        nik, nama_lengkap, email, password_hash, no_hp, instansi_tujuan,
+        role_tier, mode_disabilitas, jenis_formasi, nilai_tpk_kdkmp, skor_skd_2024, status_akun, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
+    """, (
+        auto_participant_code, nama.strip(), email.strip().lower(), hash_password(password.strip()),
+        no_hp.strip(), instansi.strip(), role_tier, mode_disabilitas, jenis_formasi,
+        int(skor_skd_2024), status_awal, now
+    ))
+    conn.commit()
+    conn.close()
+    log_activity(email.strip().lower(), "REGISTRASI", f"Pendaftaran baru paket {role_tier} ({status_awal})")
+
+    if is_paid:
+        return True, (
+            f"Registrasi {role_tier} berhasil dicatat dengan Kode Peserta {auto_participant_code}! "
+            "Status akun: Menunggu Verifikasi Admin (idihermansyah677@gmail.com / WA 085290324023). "
+            "Silakan transfer melalui Rek. BRI 5733 0102 0163 535 An. Idi Hermansyah atau BSI 1171168879 An. Idi Hermansyah."
+        )
+    return True, f"Registrasi Member Gratis berhasil (Kode Peserta: {auto_participant_code})! Silakan langsung login."
+
+
+def get_randomized_exam_questions(jenis_paket: str, seed_val: int, limit_soal: int = 110, target_difficulty: str = "Semua"):
+    """Mengacak urutan soal dan opsi jawaban A-E secara deterministik per sesi (anti-kerja sama)."""
     rng = random.Random(seed_val)
     conn = get_connection()
-
-    if mode_ujian in ("SKD", "SKD_MINI_10"):
-        kuota_map = {"TWK": 3, "TIU": 3, "TKP": 4} if mode_ujian == "SKD_MINI_10" else {"TWK": 30, "TIU": 35, "TKP": 45}
-        selected_rows = []
-        for sub_tes, kuota in kuota_map.items():
-            if target_difficulty != "Semua":
-                rows = conn.execute(
-                    "SELECT * FROM questions WHERE status_soal='Terbit' AND jenis_tes=? AND difficulty_level=?",
-                    (sub_tes, target_difficulty)
-                ).fetchall()
-            else:
-                rows = conn.execute(
-                    "SELECT * FROM questions WHERE status_soal='Terbit' AND jenis_tes=?",
-                    (sub_tes,)
-                ).fetchall()
-            if not rows:
-                rows = conn.execute("SELECT * FROM questions WHERE status_soal='Terbit' AND jenis_tes=?", (sub_tes,)).fetchall()
-            pool = [dict(r) for r in rows]
-            rng.shuffle(pool)
-            selected_rows.extend(pool[:kuota])
+    if jenis_paket in ("SKD", "SKD_MINI_10"):
+        rows = conn.execute("SELECT * FROM questions WHERE jenis_tes IN ('TWK', 'TIU', 'TKP') AND status_soal = 'Terbit'").fetchall()
     else:
-        if target_difficulty != "Semua":
-            rows = conn.execute(
-                "SELECT * FROM questions WHERE status_soal='Terbit' AND jenis_tes='SKB' AND difficulty_level=?",
-                (target_difficulty,)
-            ).fetchall()
-        else:
-            rows = conn.execute("SELECT * FROM questions WHERE status_soal='Terbit' AND jenis_tes='SKB'").fetchall()
-        if not rows:
-            rows = conn.execute("SELECT * FROM questions WHERE status_soal='Terbit' AND jenis_tes='SKB'").fetchall()
-        pool = [dict(r) for r in rows]
-        rng.shuffle(pool)
-        selected_rows = pool[:limit_soal]
-
+        rows = conn.execute("SELECT * FROM questions WHERE jenis_tes = 'SKB' AND status_soal = 'Terbit'").fetchall()
     conn.close()
 
-    formatted_questions = []
+    pool = [dict(r) for r in rows]
+    if target_difficulty != "Semua":
+        filtered = [q for q in pool if q["difficulty_level"] == target_difficulty]
+        if filtered:
+            pool = filtered
+
+    if not pool:
+        return []
+
+    selected = []
+    if jenis_paket == "SKD":
+        quotas = [("TWK", 30), ("TIU", 35), ("TKP", 45)]
+        for sub_t, q_cnt in quotas:
+            sub_pool = [q for q in pool if q["jenis_tes"] == sub_t]
+            if not sub_pool:
+                sub_pool = pool
+            rng.shuffle(sub_pool)
+            for i in range(q_cnt):
+                selected.append(dict(sub_pool[i % len(sub_pool)]))
+    else:
+        rng.shuffle(pool)
+        for i in range(limit_soal):
+            selected.append(dict(pool[i % len(pool)]))
+
+    result_questions = []
     labels = ["A", "B", "C", "D", "E"]
-    for idx, q in enumerate(selected_rows, start=1):
+    for idx, q in enumerate(selected, start=1):
         raw_opts = [
             {"text": q["opsi_a"], "score": int(q["bobot_a"])},
             {"text": q["opsi_b"], "score": int(q["bobot_b"])},
@@ -591,46 +526,50 @@ def get_randomized_exam_questions(mode_ujian: str, seed_val: int, limit_soal: in
             {"text": q["opsi_e"], "score": int(q["bobot_e"])},
         ]
         rng.shuffle(raw_opts)
-        opts_dict = {labels[i]: raw_opts[i] for i in range(5)}
-        formatted_questions.append({
+        shuffled_map = {labels[i]: raw_opts[i] for i in range(5)}
+        result_questions.append({
             "no": idx,
             "kode_soal": q["kode_soal"],
             "jenis_tes": q["jenis_tes"],
             "sub_materi": q["sub_materi"],
             "difficulty_level": q["difficulty_level"],
             "pertanyaan": q["pertanyaan"],
-            "options": opts_dict,
+            "options": shuffled_map,
             "pembahasan": q["pembahasan"]
         })
-    return formatted_questions
+    return result_questions
 
-def save_cat_draft_db(user_nik: str, draft_json_str: str):
+
+def save_cat_draft_db(user_nik: str, draft_json: str):
+    """Menyimpan draft jawaban ujian berjalan ke DB untuk ketahanan jaringan tidak stabil."""
     try:
         conn = get_connection()
-        conn.execute("UPDATE users SET draft_cat_json = ? WHERE nik = ?", (draft_json_str, user_nik))
+        conn.execute("UPDATE users SET draft_cat_json = ? WHERE nik = ?", (draft_json, user_nik))
         conn.commit()
         conn.close()
     except Exception:
         pass
 
-def simpan_riwayat_ujian(user_nik, jenis_ujian, twk=0, tiu=0, tkp=0, skb_murni=0, skb_akhir=0, status_pg="SELESAI", rekomendasi_ringkas="", detail_jawaban=None):
+
+def simpan_riwayat_ujian(user_nik, jenis_ujian, twk=0, tiu=0, tkp=0, skb_murni=0.0, skb_akhir=0.0, status_pg="TERSIMPAN", rekomendasi_ringkas="", detail_jawaban=None):
+    """Menyimpan rekap hasil akhir dan rincian jawaban ke database permanen."""
     conn = get_connection()
-    cur = conn.cursor()
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    cur = conn.cursor()
     cur.execute("""
-        INSERT INTO exam_sessions (
-            user_nik, jenis_ujian, skor_twk, skor_tiu, skor_tkp,
-            skor_skb_murni, skor_skb_akhir, status_pg, rekomendasi_ringkas, waktu_selesai
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    """, (user_nik, jenis_ujian, int(twk), int(tiu), int(tkp), float(skb_murni), float(skb_akhir), status_pg, rekomendasi_ringkas, now))
+    INSERT INTO exam_sessions (
+        user_nik, jenis_ujian, skor_twk, skor_tiu, skor_tkp,
+        skor_skb_murni, skor_skb_akhir, status_pg, rekomendasi_ringkas, waktu_selesai
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """, (user_nik, jenis_ujian, twk, tiu, tkp, skb_murni, skb_akhir, status_pg, rekomendasi_ringkas, now))
     session_id = cur.lastrowid
 
     if detail_jawaban:
-        for item in detail_jawaban:
+        for d in detail_jawaban:
             cur.execute("""
-                INSERT INTO exam_session_answers (session_id, kode_soal, jawaban_user, skor_diperoleh, durasi_detik)
-                VALUES (?, ?, ?, ?, ?)
-            """, (session_id, item["kode_soal"], item["jawaban_user"], int(item["skor"]), int(item["durasi_detik"])))
+            INSERT INTO exam_session_answers (session_id, kode_soal, jawaban_user, skor_diperoleh, durasi_detik)
+            VALUES (?, ?, ?, ?, ?)
+            """, (session_id, d["kode_soal"], d["jawaban_user"], d["skor_diperoleh"], d["durasi_detik"]))
 
     conn.commit()
     conn.close()
