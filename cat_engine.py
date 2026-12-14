@@ -1,51 +1,14 @@
 """
-MESIN PENILAIAN CAT BKN & DIAGNOSTIK ANALISIS KOMPETENSI MENDALAM
-Sesuai KepmenPANRB Nomor 674 Tahun 2026 (TWK 65, TIU 80, TKP 166, SKB & Afirmasi KDKMP/KNMP +10%)
+MESIN PENILAIAN CAT BKN & ANALISIS DIAGNOSTIK MENDALAM
+Sesuai Keputusan Menteri PANRB Nomor 674 Tahun 2026
 """
-
-
-def _build_diagnostics(sub_stats: dict, level_stats: dict, detail_jawaban: list):
-    ringkasan_sub = []
-    rekomendasi_list = []
-
-    for sub_name, st_s in sub_stats.items():
-        if st_s["maks"] > 0:
-            pct = round((st_s["skor"] / st_s["maks"]) * 100, 1)
-            avg_detik = round(st_s["detik"] / max(1, st_s["jumlah"]), 1)
-            status_lbl = "Sangat Baik" if pct >= 80 else ("Perlu Penguatan" if pct >= 60 else "Prioritas Utama")
-            ringkasan_sub.append({
-                "Sub-Materi": sub_name,
-                "Jumlah Soal": st_s["jumlah"],
-                "Skor": f"{st_s['skor']} / {st_s['maks']}",
-                "Penguasaan (%)": pct,
-                "Rata-rata Waktu (dtk)": avg_detik,
-                "Status": status_lbl
-            })
-            if pct < 80 or avg_detik > 55:
-                prio = "PRIORITAS TINGGI" if pct < 60 else "PRIORITAS MENENGAH"
-                rekomendasi_list.append({
-                    "bidang": sub_name,
-                    "prioritas": prio,
-                    "penguasaan_persen": pct,
-                    "avg_detik": avg_detik,
-                    "fokus_peningkatan": f"Penguasaan baru mencapai {pct}% dengan kecepatan {avg_detik} detik/soal (target CAT BKN <= 54 detik/soal).",
-                    "saran_aksi": f"Lakukan latihan terfokus (Mini Drill) pada sub-materi {sub_name} dan evaluasi pembahasan butir soal yang belum maksimal."
-                })
-
-    ringkasan_txt = ", ".join([r["bidang"] for r in rekomendasi_list[:3]]) if rekomendasi_list else "Kompetensi merata di atas 80%"
-    return {
-        "ringkasan_submateri": ringkasan_sub,
-        "rekomendasi_list": rekomendasi_list,
-        "ringkasan_rekomendasi": ringkasan_txt,
-        "level_stats": level_stats,
-        "detail_jawaban": detail_jawaban
-    }
+from config_regulasi import SKD_SUBTEST_SPEC, PANDUAN_BELAJAR_SUBMATERI
 
 
 def hitung_hasil_skd(questions: list, answers: dict, question_times: dict):
-    twk = tiu = tkp = 0
-    maks_twk = maks_tiu = maks_tkp = 0
-    sub_stats = {}
+    skor_sub = {"TWK": 0, "TIU": 0, "TKP": 0}
+    jumlah_sub = {"TWK": 0, "TIU": 0, "TKP": 0}
+    submateri_stats = {}
     level_stats = {
         "Basic / Standard": {"jumlah_soal": 0, "skor": 0, "maks": 0, "total_detik": 0},
         "Intermediate": {"jumlah_soal": 0, "skor": 0, "maks": 0, "total_detik": 0},
@@ -54,73 +17,103 @@ def hitung_hasil_skd(questions: list, answers: dict, question_times: dict):
     detail_jawaban = []
 
     for q in questions:
-        no = q["no"]
         j_tes = q["jenis_tes"]
-        sub_m = f"{j_tes} - {q['sub_materi']}"
-        lvl = q["difficulty_level"]
-        ans_lbl = answers.get(no, "")
-        detik = int(question_times.get(no, 30))
-        skor = int(q["options"][ans_lbl]["score"]) if ans_lbl in q["options"] else 0
+        sub_m = q["sub_materi"]
+        lvl = q.get("difficulty_level", "Basic / Standard")
+        ans = answers.get(q["no"], "")
+        pts = int(q["options"][ans]["score"]) if ans in q["options"] else 0
+        dur = int(question_times.get(q["no"], 30))
 
-        if j_tes == "TWK":
-            twk += skor
-            maks_twk += 5
-        elif j_tes == "TIU":
-            tiu += skor
-            maks_tiu += 5
-        elif j_tes == "TKP":
-            tkp += skor
-            maks_tkp += 5
+        skor_sub[j_tes] = skor_sub.get(j_tes, 0) + pts
+        jumlah_sub[j_tes] = jumlah_sub.get(j_tes, 0) + 1
 
-        sub_stats.setdefault(sub_m, {"jumlah": 0, "skor": 0, "maks": 0, "detik": 0})
-        sub_stats[sub_m]["jumlah"] += 1
-        sub_stats[sub_m]["skor"] += skor
-        sub_stats[sub_m]["maks"] += 5
-        sub_stats[sub_m]["detik"] += detik
+        if sub_m not in submateri_stats:
+            submateri_stats[sub_m] = {"jenis": j_tes, "jumlah": 0, "skor": 0, "maks": 0, "detik": 0}
+        submateri_stats[sub_m]["jumlah"] += 1
+        submateri_stats[sub_m]["skor"] += pts
+        submateri_stats[sub_m]["maks"] += 5
+        submateri_stats[sub_m]["detik"] += dur
 
         if lvl in level_stats:
             level_stats[lvl]["jumlah_soal"] += 1
-            level_stats[lvl]["skor"] += skor
+            level_stats[lvl]["skor"] += pts
             level_stats[lvl]["maks"] += 5
-            level_stats[lvl]["total_detik"] += detik
+            level_stats[lvl]["total_detik"] += dur
 
         detail_jawaban.append({
             "kode_soal": q["kode_soal"],
-            "jawaban_user": ans_lbl or "KOSONG",
-            "skor_diperoleh": skor,
-            "durasi_detik": detik
+            "jawaban_user": ans or "-",
+            "skor_diperoleh": pts,
+            "durasi_detik": dur,
         })
 
     is_sample_mode = len(questions) < 110
-    proj_twk = round((twk / max(1, maks_twk)) * 150) if is_sample_mode else twk
-    proj_tiu = round((tiu / max(1, maks_tiu)) * 175) if is_sample_mode else tiu
-    proj_tkp = round((tkp / max(1, maks_tkp)) * 225) if is_sample_mode else tkp
+    proj_twk = round((skor_sub["TWK"] / max(1, jumlah_sub["TWK"])) * 30) if is_sample_mode else skor_sub["TWK"]
+    proj_tiu = round((skor_sub["TIU"] / max(1, jumlah_sub["TIU"])) * 35) if is_sample_mode else skor_sub["TIU"]
+    proj_tkp = round((skor_sub["TKP"] / max(1, jumlah_sub["TKP"])) * 45) if is_sample_mode else skor_sub["TKP"]
     proj_total = proj_twk + proj_tiu + proj_tkp
 
-    lulus_pg = (proj_twk >= 65) and (proj_tiu >= 80) and (proj_tkp >= 166)
-    status_pg = "MEMENUHI AMBANG BATAS (PG)" if lulus_pg else "BELUM MEMENUHI PG"
+    lulus_pg = (
+        proj_twk >= SKD_SUBTEST_SPEC["TWK"]["passing_grade"]
+        and proj_tiu >= SKD_SUBTEST_SPEC["TIU"]["passing_grade"]
+        and proj_tkp >= SKD_SUBTEST_SPEC["TKP"]["passing_grade"]
+    )
+    status_pg = "MEMENUHI PASSING GRADE" if lulus_pg else "BELUM MEMENUHI PG"
 
-    diag = _build_diagnostics(sub_stats, level_stats, detail_jawaban)
+    ringkasan_submateri = []
+    rekomendasi_list = []
+    for sub_name, st_s in submateri_stats.items():
+        persen = round((st_s["skor"] / max(1, st_s["maks"])) * 100, 1)
+        avg_dtk = round(st_s["detik"] / max(1, st_s["jumlah"]), 1)
+        status_sub = "Kuat" if persen >= 80 else ("Perlu Penguatan" if persen >= 60 else "Prioritas Utama")
+        ringkasan_submateri.append({
+            "Sub-Tes": st_s["jenis"],
+            "Sub-Materi": sub_name,
+            "Butir": st_s["jumlah"],
+            "Skor": f"{st_s['skor']}/{st_s['maks']}",
+            "Penguasaan (%)": persen,
+            "Rata Waktu (dtk)": avg_dtk,
+            "Status": status_sub,
+        })
+        if persen < 80 or avg_dtk > 55:
+            panduan = PANDUAN_BELAJAR_SUBMATERI.get(sub_name, {
+                "fokus": f"Penguasaan konsep inti dan ketelitian pada materi {sub_name}.",
+                "saran": f"Lakukan latihan drill terfokus pada sub-materi {sub_name} dengan batas waktu 50 detik/soal.",
+            })
+            rekomendasi_list.append({
+                "bidang": f"{st_s['jenis']} — {sub_name}",
+                "prioritas": "PRIORITAS TINGGI" if persen < 60 else "PERLU PENGUATAN",
+                "penguasaan_persen": persen,
+                "avg_detik": avg_dtk,
+                "fokus_peningkatan": panduan["fokus"],
+                "saran_aksi": panduan["saran"],
+            })
+
+    rekomendasi_list.sort(key=lambda x: x["penguasaan_persen"])
+    ringkasan_rek = ", ".join([r["bidang"] for r in rekomendasi_list[:3]]) if rekomendasi_list else "Seluruh sub-materi optimal (>=80%)"
+
     return {
-        "twk": twk,
-        "tiu": tiu,
-        "tkp": tkp,
+        "twk": skor_sub["TWK"],
+        "tiu": skor_sub["TIU"],
+        "tkp": skor_sub["TKP"],
         "is_sample_mode": is_sample_mode,
         "proj_twk": proj_twk,
         "proj_tiu": proj_tiu,
         "proj_tkp": proj_tkp,
         "proj_total": proj_total,
         "status_pg": status_pg,
-        **diag
+        "ringkasan_submateri": ringkasan_submateri,
+        "rekomendasi_list": rekomendasi_list,
+        "ringkasan_rekomendasi": ringkasan_rek,
+        "level_stats": level_stats,
+        "detail_jawaban": detail_jawaban,
     }
 
 
-def hitung_hasil_skb(questions: list, answers: dict, tipe_jabatan: str = "NON_HITUNGAN_100", is_kdkmp_knmp: bool = False, nilai_tpk: int = 0, question_times: dict = None):
+def hitung_hasil_skb(questions: list, answers: dict, tipe_jabatan: str, is_kdkmp_knmp: bool = False, nilai_tpk: int = 0, question_times: dict = None):
     question_times = question_times or {}
-    nilai_maks = 400 if tipe_jabatan == "HITUNGAN_80" else 500
-    skor_mentah = 0
-    maks_mentah = len(questions) * 5
-    sub_stats = {}
+    skor_murni = 0
+    submateri_stats = {}
     level_stats = {
         "Basic / Standard": {"jumlah_soal": 0, "skor": 0, "maks": 0, "total_detik": 0},
         "Intermediate": {"jumlah_soal": 0, "skor": 0, "maks": 0, "total_detik": 0},
@@ -129,42 +122,70 @@ def hitung_hasil_skb(questions: list, answers: dict, tipe_jabatan: str = "NON_HI
     detail_jawaban = []
 
     for q in questions:
-        no = q["no"]
-        sub_m = f"SKB - {q['sub_materi']}"
-        lvl = q["difficulty_level"]
-        ans_lbl = answers.get(no, "")
-        detik = int(question_times.get(no, 35))
-        skor = int(q["options"][ans_lbl]["score"]) if ans_lbl in q["options"] else 0
-        skor_mentah += skor
+        sub_m = q["sub_materi"]
+        lvl = q.get("difficulty_level", "Basic / Standard")
+        ans = answers.get(q["no"], "")
+        pts = int(q["options"][ans]["score"]) if ans in q["options"] else 0
+        dur = int(question_times.get(q["no"], 35))
+        skor_murni += pts
 
-        sub_stats.setdefault(sub_m, {"jumlah": 0, "skor": 0, "maks": 0, "detik": 0})
-        sub_stats[sub_m]["jumlah"] += 1
-        sub_stats[sub_m]["skor"] += skor
-        sub_stats[sub_m]["maks"] += 5
-        sub_stats[sub_m]["detik"] += detik
+        if sub_m not in submateri_stats:
+            submateri_stats[sub_m] = {"jumlah": 0, "skor": 0, "maks": 0, "detik": 0}
+        submateri_stats[sub_m]["jumlah"] += 1
+        submateri_stats[sub_m]["skor"] += pts
+        submateri_stats[sub_m]["maks"] += 5
+        submateri_stats[sub_m]["detik"] += dur
 
         if lvl in level_stats:
             level_stats[lvl]["jumlah_soal"] += 1
-            level_stats[lvl]["skor"] += skor
+            level_stats[lvl]["skor"] += pts
             level_stats[lvl]["maks"] += 5
-            level_stats[lvl]["total_detik"] += detik
+            level_stats[lvl]["total_detik"] += dur
 
         detail_jawaban.append({
             "kode_soal": q["kode_soal"],
-            "jawaban_user": ans_lbl or "KOSONG",
-            "skor_diperoleh": skor,
-            "durasi_detik": detik
+            "jawaban_user": ans or "-",
+            "skor_diperoleh": pts,
+            "durasi_detik": dur,
         })
 
-    skor_murni = round((skor_mentah / max(1, maks_mentah)) * nilai_maks)
+    nilai_maks = 400 if tipe_jabatan == "HITUNGAN_80" else 500
     tambahan_afirmasi = (0.10 * nilai_maks) if (is_kdkmp_knmp and nilai_tpk >= 120) else 0.0
     skor_akhir = min(float(nilai_maks), float(skor_murni) + tambahan_afirmasi)
 
-    diag = _build_diagnostics(sub_stats, level_stats, detail_jawaban)
+    ringkasan_submateri = []
+    rekomendasi_list = []
+    for sub_name, st_s in submateri_stats.items():
+        persen = round((st_s["skor"] / max(1, st_s["maks"])) * 100, 1)
+        avg_dtk = round(st_s["detik"] / max(1, st_s["jumlah"]), 1)
+        ringkasan_submateri.append({
+            "Sub-Tes": "SKB",
+            "Sub-Materi": sub_name,
+            "Butir": st_s["jumlah"],
+            "Skor": f"{st_s['skor']}/{st_s['maks']}",
+            "Penguasaan (%)": persen,
+            "Rata Waktu (dtk)": avg_dtk,
+            "Status": "Kuat" if persen >= 80 else "Perlu Penguatan",
+        })
+        if persen < 80:
+            rekomendasi_list.append({
+                "bidang": f"SKB — {sub_name}",
+                "prioritas": "PRIORITAS TINGGI" if persen < 60 else "PERLU PENGUATAN",
+                "penguasaan_persen": persen,
+                "avg_detik": avg_dtk,
+                "fokus_peningkatan": f"Pendalaman standar kompetensi teknis jabatan pada aspek {sub_name}.",
+                "saran_aksi": f"Pelajari regulasi teknis, PermenPANRB terkait jabatan, dan studi kasus {sub_name}.",
+            })
+
+    ringkasan_rek = ", ".join([r["bidang"] for r in rekomendasi_list[:3]]) if rekomendasi_list else "Kompetensi SKB sangat baik (>=80%)"
     return {
         "skor_murni": skor_murni,
+        "nilai_maks": nilai_maks,
         "tambahan_afirmasi": tambahan_afirmasi,
         "skor_akhir": skor_akhir,
-        "nilai_maks": nilai_maks,
-        **diag
+        "ringkasan_submateri": ringkasan_submateri,
+        "rekomendasi_list": rekomendasi_list,
+        "ringkasan_rekomendasi": ringkasan_rek,
+        "level_stats": level_stats,
+        "detail_jawaban": detail_jawaban,
     }
