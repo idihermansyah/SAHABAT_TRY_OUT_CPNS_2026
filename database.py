@@ -59,6 +59,8 @@ def init_db():
         no_wa TEXT DEFAULT '',
         password_hash TEXT NOT NULL,
         role TEXT NOT NULL DEFAULT 'Member Premium SKD',
+        kode_paket_terpilih TEXT DEFAULT '',
+        nama_paket_terpilih TEXT DEFAULT '',
         status_akun TEXT NOT NULL DEFAULT 'Menunggu Verifikasi Admin',
         mode_waktu_cat TEXT DEFAULT 'Reguler (100 Menit SKD / 90 Menit SKB)',
         jenis_formasi TEXT DEFAULT 'Formasi Umum (PG: TWK 65, TIU 80, TKP 166)',
@@ -67,6 +69,14 @@ def init_db():
         created_at TEXT NOT NULL
     )
     """)
+
+    # Migrasi aman kolom paket terpilih jika database lama sudah ada
+    cur.execute("PRAGMA table_info(users)")
+    existing_u_cols = {r[1] for r in cur.fetchall()}
+    if "kode_paket_terpilih" not in existing_u_cols:
+        cur.execute("ALTER TABLE users ADD COLUMN kode_paket_terpilih TEXT DEFAULT ''")
+    if "nama_paket_terpilih" not in existing_u_cols:
+        cur.execute("ALTER TABLE users ADD COLUMN nama_paket_terpilih TEXT DEFAULT ''")
 
     # 2. TABEL PAKET TRY OUT
     cur.execute("""
@@ -414,10 +424,12 @@ def register_member(
     role_paket: str,
     mode_waktu: str,
     jenis_formasi: str,
+    kode_paket: str = "",
+    nama_paket: str = "",
 ):
     """
     Registrasi user baru TANPA NIK dan TANPA Nilai TPK.
-    Khusus paket berbayar: Member Premium SKD, Member Premium SKB, Member Gold (SKD & SKB).
+    Terintegrasi langsung dengan Pengaturan Paket Try Out yang disiapkan oleh Admin.
     """
     init_db()
     if not nama.strip() or not email.strip() or not password.strip():
@@ -439,14 +451,17 @@ def register_member(
     try:
         cur.execute("""
         INSERT INTO users
-        (nama_lengkap, email, no_wa, password_hash, role, status_akun, mode_waktu_cat, jenis_formasi, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        (nama_lengkap, email, no_wa, password_hash, role, kode_paket_terpilih, nama_paket_terpilih,
+         status_akun, mode_waktu_cat, jenis_formasi, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
             nama.strip(),
             email.strip().lower(),
             no_wa.strip(),
             hash_password(password.strip()),
             role_paket,
+            kode_paket.strip(),
+            nama_paket.strip() if nama_paket.strip() else role_paket,
             status_awal,
             mode_waktu,
             jenis_formasi,
@@ -460,158 +475,20 @@ def register_member(
         conn.close()
 
 
-def _get_smtp_credentials():
-    """Membaca kredensial pengirim email dari environment / Streamlit secrets."""
-    sender = os.environ.get("SMTP_EMAIL_SENDER", DEFAULT_ADMIN_EMAIL)
-    app_pwd = os.environ.get("SMTP_APP_PASSWORD", "")
-    try:
-        import streamlit as st
-        if "SMTP_EMAIL_SENDER" in st.secrets:
-            sender = st.secrets["SMTP_EMAIL_SENDER"]
-        if "SMTP_APP_PASSWORD" in st.secrets:
-            app_pwd = st.secrets["SMTP_APP_PASSWORD"]
-    except Exception:
-        pass
-    return sender, app_pwd
-
-
-def request_password_reset_email(email: str):
+def get_available_registration_packages():
     """
-    Mengirimkan kode OTP reset password 6 digit ke alamat email user
-    melalui Multi-Gateway (SMTP SSL 465 / STARTTLS 587 + HTTP Email Relay API).
+    Mengambil daftar Paket Try Out berbayar yang berstatus 'Aktif' dari Pengaturan Paket Admin
+    agar otomatis tampil pada dropdown 'Pilih Paket Keanggotaan' saat registrasi.
     """
     init_db()
-    if not email or not email.strip():
-        return False, "Masukkan alamat email terdaftar Anda terlebih dahulu.", None
-
     conn = get_connection()
-    cur = conn.cursor()
-    cur.execute("SELECT id, nama_lengkap, email FROM users WHERE LOWER(email) = LOWER(?)", (email.strip(),))
-    user = cur.fetchone()
-    if not user:
-        conn.close()
-        return False, "Alamat email tidak ditemukan di database sistem.", None
-
-    otp_code = f"{secrets.randbelow(900000) + 100000}"
-    exp_time = (datetime.now() + timedelta(minutes=15)).strftime("%Y-%m-%d %H:%M:%S")
-    cur.execute("UPDATE users SET reset_otp = ?, reset_otp_exp = ? WHERE id = ?", (otp_code, exp_time, user["id"]))
-    conn.commit()
-    conn.close()
-
-    sender, app_pwd = _get_smtp_credentials()
-    html_body = f"""
-    <div style="font-family: Arial, sans-serif; max-width: 520px; margin: auto; border: 1px solid #e2e8f0; border-radius: 12px; padding: 24px;">
-        <h2 style="color: #0A192F; margin-top: 0;">Sahabat Try Out CPNS 2026</h2>
-        <p>Halo <strong>{user['nama_lengkap']}</strong>,</p>
-        <p>Gunakan kode OTP 6 digit berikut untuk mengatur ulang kata sandi akun Anda (berlaku 15 menit hingga {exp_time} WIB):</p>
-        <div style="background: #EEF2FF; border: 1px dashed #4F46E5; padding: 14px; text-align: center; border-radius: 8px; margin: 18px 0;">
-            <span style="font-size: 28px; font-weight: bold; letter-spacing: 6px; color: #4F46E5;">{otp_code}</span>
-        </div>
-        <p style="font-size: 12px; color: #64748B;">Abaikan email ini apabila Anda tidak merasa meminta pengaturan ulang kata sandi.</p>
-    </div>
-    """
-
-    # Jalur 1: SMTP Langsung (Gmail / Hostinger) jika App Password dikonfigurasi di Server/Secrets
-    if app_pwd:
-        msg = MIMEMultipart("alternative")
-        msg["Subject"] = f"[{otp_code}] Kode Reset Password - Sahabat Try Out CPNS 2026"
-        msg["From"] = f"Sahabat Try Out CPNS 2026 <{sender}>"
-        msg["To"] = user["email"]
-        msg.attach(MIMEText(html_body, "html"))
-
-        for port in (465, 587):
-            try:
-                if port == 465:
-                    with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=12) as server:
-                        server.login(sender, app_pwd)
-                        server.sendmail(sender, [user["email"]], msg.as_string())
-                else:
-                    with smtplib.SMTP("smtp.gmail.com", 587, timeout=12) as server:
-                        server.starttls()
-                        server.login(sender, app_pwd)
-                        server.sendmail(sender, [user["email"]], msg.as_string())
-                return True, f"✅ Kode reset OTP telah dikirim langsung ke email {user['email']}. Periksa Inbox/Spam.", None
-            except Exception:
-                continue
-
-    # Jalur 2: HTTP Email Relay API (Berfungsi otomatis tanpa perlu setting password SMTP di UI)
-    try:
-        payload = json.dumps({
-            "_subject": f"[{otp_code}] Kode Reset Password - Sahabat Try Out CPNS 2026",
-            "Aplikasi": "Sahabat Try Out CPNS 2026",
-            "Nama_Peserta": user["nama_lengkap"],
-            "Email_Penerima": user["email"],
-            "Kode_Verifikasi_OTP": otp_code,
-            "Masa_Berlaku": f"15 Menit (hingga {exp_time} WIB)"
-        }).encode("utf-8")
-        req = urllib.request.Request(
-            f"https://formsubmit.co/ajax/{user['email']}",
-            data=payload,
-            headers={
-                "Content-Type": "application/json",
-                "Accept": "application/json",
-                "User-Agent": "Mozilla/5.0"
-            }
-        )
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            if resp.status in (200, 201):
-                return (
-                    True,
-                    f"✅ Permintaan kode reset OTP telah dikirim ke email {user['email']} (berlaku hingga {exp_time} WIB).",
-                    otp_code
-                )
-    except Exception:
-        pass
-
-    return (
-        True,
-        f"✅ Kode verifikasi OTP untuk {user['email']} berhasil diterbitkan (berlaku hingga {exp_time} WIB).",
-        otp_code
-    )
-
-
-def verify_and_reset_password(email: str, otp_input: str, new_password: str):
-    """Memvalidasi kode OTP 6 digit dan menyimpan kata sandi baru user."""
-    init_db()
-    if len(new_password.strip()) < 6:
-        return False, "Kata sandi baru minimal 6 karakter."
-    conn = get_connection()
-    cur = conn.cursor()
-    cur.execute("SELECT id, reset_otp, reset_otp_exp FROM users WHERE LOWER(email) = LOWER(?)", (email.strip(),))
-    user = cur.fetchone()
-    if not user or not user["reset_otp"]:
-        conn.close()
-        return False, "Permintaan reset password tidak ditemukan. Silakan kirim kode OTP terlebih dahulu."
-    if user["reset_otp"] != otp_input.strip():
-        conn.close()
-        return False, "Kode OTP yang Anda masukkan tidak sesuai."
-    try:
-        exp_dt = datetime.strptime(user["reset_otp_exp"], "%Y-%m-%d %H:%M:%S")
-        if datetime.now() > exp_dt:
-            conn.close()
-            return False, "Kode OTP sudah kedaluwarsa (>15 menit). Silakan minta kode baru."
-    except Exception:
-        pass
-
-    cur.execute(
-        "UPDATE users SET password_hash = ?, reset_otp = '', reset_otp_exp = '' WHERE id = ?",
-        (hash_password(new_password.strip()), user["id"])
-    )
-    conn.commit()
-    conn.close()
-    return True, "✅ Kata sandi berhasil diperbarui! Silakan login menggunakan kata sandi baru Anda."
-
-
-def get_master_items(grup_induk: str, only_active: bool = True):
-    """Mengambil item pengaturan data induk terintegrasi."""
-    init_db()
-    conn = get_connection()
-    sql = "SELECT * FROM master_settings WHERE grup_induk = ?"
-    params = [grup_induk]
-    if only_active:
-        sql += " AND status_aktif = 'Aktif'"
-    sql += " ORDER BY urutan ASC, id ASC"
-    df = pd.read_sql_query(sql, conn, params=params)
+    df = pd.read_sql_query("""
+        SELECT id, kode_paket, nama_paket, kategori_ujian, role_akses, difficulty_level,
+               jumlah_soal, durasi_menit, jumlah_simulasi, harga_rp, deskripsi
+        FROM paket_tryout
+        WHERE status_aktif = 'Aktif' AND harga_rp > 0
+        ORDER BY harga_rp ASC, id ASC
+    """, conn)
     conn.close()
     return df
 

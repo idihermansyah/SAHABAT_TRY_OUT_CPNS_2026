@@ -292,7 +292,7 @@ def render_admin_operator_panel():
 
         conn = get_connection()
         df_mem = pd.read_sql_query(
-            "SELECT id, nama_lengkap, email, no_wa, role, status_akun, mode_waktu_cat, jenis_formasi, created_at FROM users ORDER BY id DESC",
+            "SELECT id, nama_lengkap, email, no_wa, role, nama_paket_terpilih, status_akun, mode_waktu_cat, jenis_formasi, created_at FROM users ORDER BY id DESC",
             conn
         )
         conn.close()

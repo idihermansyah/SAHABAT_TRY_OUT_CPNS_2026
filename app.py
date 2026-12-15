@@ -29,6 +29,7 @@ from database import (
     request_password_reset_email,
     verify_and_reset_password,
     get_master_items,
+    get_available_registration_packages,
 )
 from ui_styles import inject_custom_css
 from ui_cat_bkn import render_cat_bkn_interface, start_cat_session
@@ -382,15 +383,10 @@ elif nav == "2. UI Login & Registrasi Member":
             f"• Pembayaran Melalui **{REKENING_PEMBAYARAN}**\n\n"
             f"• Status awal paket berbayar: **Menunggu verifikasi admin ({DEFAULT_ADMIN_EMAIL} / WA {ADMIN_WA_CONTACT})**"
         )
-        df_paket_induk = get_master_items("PAKET_KEANGGOTAAN")
+        df_paket_admin = get_available_registration_packages()
         df_waktu_induk = get_master_items("MODE_WAKTU_CAT")
         df_formasi_induk = get_master_items("JENIS_FORMASI")
 
-        paket_opts = (
-            df_paket_induk["label_item"].tolist()
-            if not df_paket_induk.empty
-            else ["Member Premium SKD", "Member Premium SKB", "Member Gold (SKD & SKB)"]
-        )
         waktu_opts = (
             df_waktu_induk["label_item"].tolist()
             if not df_waktu_induk.empty
@@ -402,22 +398,54 @@ elif nav == "2. UI Login & Registrasi Member":
             else ["Formasi Umum (PG: TWK 65, TIU 80, TKP 166)"]
         )
 
+        # Bangun opsi paket dari Pengaturan Paket Try Out yang disiapkan Admin
+        paket_records = df_paket_admin.to_dict("records") if not df_paket_admin.empty else []
+        paket_display_map = {}
+        for rec in paket_records:
+            hrg_fmt = f"Rp {int(rec['harga_rp']):,}".replace(",", ".")
+            label_opt = (
+                f"{rec['nama_paket']} — {hrg_fmt} "
+                f"({rec['jumlah_simulasi']}x Simulasi • {rec['jumlah_soal']} Soal • {rec['difficulty_level']})"
+            )
+            paket_display_map[label_opt] = rec
+
+        if not paket_display_map:
+            paket_display_map["Member Premium SKD — Rp 99.000"] = {
+                "kode_paket": "PKT-PREM-SKD",
+                "nama_paket": "Member Premium SKD",
+                "role_akses": "Member Premium SKD",
+                "harga_rp": 99000,
+                "deskripsi": "Paket standar Member Premium SKD."
+            }
+
         with st.form("form_registrasi_tanpa_nik"):
             rg_nama = st.text_input("Nama Lengkap & Gelar")
             rg_email = st.text_input("Alamat Email Aktif")
             rg_wa = st.text_input("Nomor WhatsApp Aktif (untuk konfirmasi verifikasi)")
             rg_pass = st.text_input("Buat Kata Sandi (Minimal 6 karakter)", type="password")
-            rg_role = st.selectbox("Pilih Paket Keanggotaan:", paket_opts)
+            rg_paket_label = st.selectbox(
+                "Pilih Paket Keanggotaan (Sesuai Pengaturan Paket Try Out Admin):",
+                list(paket_display_map.keys())
+            )
             rc1, rc2 = st.columns(2)
             rg_waktu = rc1.selectbox("Mode Waktu CAT (Diktum F.2 & G.3):", waktu_opts)
             rg_formasi = rc2.selectbox("Jenis Penetapan Formasi:", formasi_opts)
 
             if st.form_submit_button("✅ Daftar Akun Sekarang", type="primary"):
-                ok, info_msg = register_member(rg_nama, rg_email, rg_wa, rg_pass, rg_role, rg_waktu, rg_formasi)
+                chosen_pkg = paket_display_map[rg_paket_label]
+                rg_role = chosen_pkg["role_akses"]
+                rg_kode_pk = chosen_pkg["kode_paket"]
+                rg_nama_pk = chosen_pkg["nama_paket"]
+                hrg_tagihan = f"Rp {int(chosen_pkg['harga_rp']):,}".replace(",", ".")
+
+                ok, info_msg = register_member(
+                    rg_nama, rg_email, rg_wa, rg_pass, rg_role, rg_waktu, rg_formasi,
+                    kode_paket=rg_kode_pk, nama_paket=rg_nama_pk
+                )
                 if ok:
                     st.warning(
-                        f"⏳ Registrasi **{rg_role}** berhasil dicatat dengan status **{info_msg}**.\n\n"
-                        f"Silakan lakukan transfer ke **{REKENING_PEMBAYARAN}** dan konfirmasi ke **{DEFAULT_ADMIN_EMAIL} / WA {ADMIN_WA_CONTACT}**."
+                        f"⏳ Registrasi **{rg_nama_pk}** (`{rg_kode_pk}` • Hak Akses: **{rg_role}**) berhasil dicatat dengan status **{info_msg}**.\n\n"
+                        f"Silakan lakukan transfer sebesar **{hrg_tagihan}** ke **{REKENING_PEMBAYARAN}** dan konfirmasi ke **{DEFAULT_ADMIN_EMAIL} / WA {ADMIN_WA_CONTACT}**."
                     )
                 else:
                     st.error(info_msg)
