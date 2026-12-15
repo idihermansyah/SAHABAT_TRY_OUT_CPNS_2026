@@ -216,30 +216,109 @@ elif selected_menu in ["🏠 Beranda & Simulasi Kilat", "🏠 Beranda & Simulasi
             st.write(nw["isi_lengkap"])
 
 elif selected_menu == "🎯 Ruang Try Out Member" and st.session_state["logged_in"]:
-    render_hero_banner(
-        badge=f"Member Area • {user['role']}",
-        title=f"Selamat Datang, {user['nama_lengkap']}",
-        subtitle=f"Formasi Terdaftar: {user.get('jenis_formasi')} | Mode Waktu: {user.get('mode_waktu_cat')}"
+    # Ambil profil & paket terdaftar terbaru dari database agar selalu sinkron dengan Admin
+    conn = get_connection()
+    fresh_u = conn.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
+    if fresh_u:
+        user = dict(fresh_u)
+        st.session_state["user_info"] = user
+
+    df_my_hist = pd.read_sql_query(
+        "SELECT nama_paket, skor_total, status_kelulusan, waktu_selesai "
+        "FROM riwayat_ujian WHERE LOWER(user_email) = LOWER(?) ORDER BY id DESC",
+        conn, params=(user["email"],)
     )
-    df_pakets = get_all_paket(only_active=True)
-    for _, pkt in df_pakets.iterrows():
-        # Filter paket sesuai hak akses role member
-        allowed = (
-            pkt["role_akses"] == "Semua Pengunjung"
-            or user["role"] == "Member Gold (SKD & SKB)"
-            or pkt["role_akses"] == user["role"]
+    conn.close()
+
+    kode_terdaftar = (user.get("kode_paket_terpilih") or "").strip()
+    nama_terdaftar = (user.get("nama_paket_terpilih") or "").strip()
+
+    render_hero_banner(
+        badge=f"Member Area • {user['role']} ({kode_terdaftar or 'Akses Paket'})",
+        title=f"Selamat Datang, {user['nama_lengkap']}",
+        subtitle=(
+            f"Paket Terdaftar: {nama_terdaftar or user['role']} | "
+            f"Formasi: {user.get('jenis_formasi')} | Mode Waktu: {user.get('mode_waktu_cat')}"
         )
-        if allowed:
-            with st.container(border=True):
-                c1, c2 = st.columns([4, 1])
-                with c1:
-                    st.markdown(f"#### {pkt['nama_paket']}")
-                    st.caption(f"{pkt['deskripsi']} • **{pkt['jumlah_soal']} Soal** | **{pkt['durasi_menit']} Menit** | Level: **{pkt['difficulty_level']}**")
-                with c2:
-                    st.write("")
-                    if st.button("🚀 Mulai Ujian", key=f"start_member_{pkt['id']}", type="primary", use_container_width=True):
-                        start_cat_session(dict(pkt), user)
-                        st.rerun()
+    )
+
+    df_pakets = get_all_paket(only_active=True)
+
+    # Filter paket berdasarkan Kode Paket yang didaftarkan member (dan role Gold VIP bila applicable)
+    if kode_terdaftar:
+        if user["role"] == "Member Gold (SKD & SKB)":
+            matched_pakets = df_pakets[
+                (df_pakets["kode_paket"] == kode_terdaftar)
+                | (df_pakets["role_akses"] == "Member Gold (SKD & SKB)")
+                | (df_pakets["harga_rp"] == 0)
+            ]
+        else:
+            matched_pakets = df_pakets[
+                (df_pakets["kode_paket"] == kode_terdaftar)
+                | (df_pakets["harga_rp"] == 0)
+            ]
+    else:
+        matched_pakets = df_pakets[
+            (df_pakets["role_akses"] == "Semua Pengunjung")
+            | (user["role"] == "Member Gold (SKD & SKB)")
+            | (df_pakets["role_akses"] == user["role"])
+        ]
+
+    if matched_pakets.empty:
+        st.warning(
+            "Belum ada paket Try Out aktif yang terikat pada akun Anda. "
+            "Silakan hubungi Admin untuk sinkronisasi Kode Paket."
+        )
+    else:
+        for _, pkt in matched_pakets.iterrows():
+            jml_sim = max(1, int(pkt["jumlah_simulasi"]))
+            jml_soal = int(pkt["jumlah_soal"])
+            durasi_m = int(pkt["durasi_menit"])
+            diff_lvl = pkt["difficulty_level"]
+            kode_p = pkt["kode_paket"]
+
+            st.markdown(f"""
+            <div class="pkg-card {'gold' if 'Gold' in pkt['role_akses'] else ''}">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.5rem;">
+                    <span class="pill-tag pill-indigo">Kode Paket: {kode_p} • {pkt['kategori_ujian']}</span>
+                    <span class="pill-tag pill-gold">Tingkat Kesulitan: {diff_lvl}</span>
+                    <span class="pill-tag pill-teal">Kuota: {jml_sim} Sesi Simulasi • {jml_soal} Soal ({durasi_m} Menit)</span>
+                </div>
+                <h3 style="margin:0.2rem 0 0.35rem 0;">{pkt['nama_paket']}</h3>
+                <p style="font-size:0.9rem; color:#475569; margin-bottom:0.25rem;">{pkt['deskripsi']}</p>
+            </div>
+            """, unsafe_allow_html=True)
+
+            # Tampilkan daftar sesi simulasi sebanyak jumlah_simulasi sesuai Kode Paket
+            st.markdown(f"##### 📋 Daftar {jml_sim} Sesi Simulasi ({kode_p} • {jml_soal} Soal • {diff_lvl})")
+            for sim_no in range(1, jml_sim + 1):
+                sesi_label = f"{pkt['nama_paket']} — Simulasi #{sim_no} [{kode_p}]"
+                riwayat_sesi = df_my_hist[df_my_hist["nama_paket"] == sesi_label]
+                sudah_ikut = not riwayat_sesi.empty
+
+                with st.container(border=True):
+                    sc1, sc2, sc3 = st.columns([4.2, 2.3, 1.5])
+                    with sc1:
+                        st.markdown(f"**Simulasi Try Out #{sim_no} — {pkt['nama_paket']}**")
+                        st.caption(
+                            f"Kode Paket: **{kode_p}** | Jumlah Soal: **{jml_soal} Butir** | "
+                            f"Durasi: **{durasi_m} Menit** | Kesulitan: **{diff_lvl}**"
+                        )
+                    with sc2:
+                        if sudah_ikut:
+                            last_row = riwayat_sesi.iloc[0]
+                            st.success(f"✅ Selesai • Skor: **{last_row['skor_total']}**")
+                            st.caption(f"{last_row['status_kelulusan']}")
+                        else:
+                            st.info("⏳ Belum Dikerjakan")
+                            st.caption("Siap dimulai kapan saja")
+                    with sc3:
+                        btn_txt = "🔄 Ulangi Sesi" if sudah_ikut else "🚀 Mulai Ujian"
+                        if st.button(btn_txt, key=f"start_mbr_{kode_p}_sim_{sim_no}", type="primary", use_container_width=True):
+                            pkt_session = dict(pkt)
+                            pkt_session["nama_paket"] = sesi_label
+                            start_cat_session(pkt_session, user)
+                            st.rerun()
 
 elif selected_menu == "📈 Riwayat & Analisis Skor" and st.session_state["logged_in"]:
     st.markdown("## 📈 Riwayat & Evaluasi Hasil Try Out Anda")
