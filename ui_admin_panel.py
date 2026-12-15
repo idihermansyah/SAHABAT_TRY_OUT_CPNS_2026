@@ -374,7 +374,7 @@ def render_admin_operator_panel():
     # TAB 3: PENGATURAN PAKET TRY OUT (INPUT, FILTER, PENCARIAN, EDIT, CEKLIS ALL)
     # ==========================================================================
     with tab_paket:
-        st.subheader("Input & Pengaturan Paket Try Out")
+        st.subheader("Input & Pengaturan Paket Try Out (Terintegrasi ke Form Registrasi)")
         with st.expander("➕ Tambah Paket Try Out Baru"):
             with st.form("form_paket_baru"):
                 pc1, pc2, pc3 = st.columns(3)
@@ -405,7 +405,7 @@ def render_admin_operator_panel():
                     """, (pk_kode, pk_nama, pk_kat, pk_role, pk_diff, int(pk_soal), int(pk_dur), int(pk_sim), int(pk_hrg), pk_stat, pk_desk))
                     conn.commit()
                     conn.close()
-                    st.success("✅ Paket Try Out berhasil disimpan!")
+                    st.success("✅ Paket Try Out berhasil disimpan & otomatis tersinkron ke Form Registrasi!")
                     st.rerun()
 
         pf1, pf2 = st.columns([1, 2])

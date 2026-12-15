@@ -2,7 +2,8 @@
 """
 app.py
 Aplikasi Utama Sahabat Try Out CPNS 2026 - Multi-Role UI
-Navigasi Bersih 7 Menu Utama:
+Navigasi Bersih 7 Menu Utama (tanpa kotak pembeda setelah login, tanpa menu 9,
+tanpa menu Member Gratis, dan tanpa panel konfigurasi email di UI):
 1. UI Dashboard & Portal Umum (1 Try Out 10 Soal SKD langsung bisa dicoba)
 2. UI Login & Registrasi Member (Tanpa NIK, Tanpa TPK, + Lupa Password Email OTP)
 3. UI Member Premium SKD (5 Try Out • 110 Soal • 100 Menit • Intermediate)
@@ -65,7 +66,7 @@ NAV_OPTIONS = [
     "7. Simulasi CAT Sistem BKN (Acak Random)"
 ]
 
-# Sidebar Navigasi Multi-Role UI
+# Sidebar Navigasi Multi-Role UI (Tampilan konsisten sebelum & sesudah login)
 with st.sidebar:
     st.markdown(f"""
     <div style="background:#0A192F; padding:16px; border-radius:14px; border-bottom:4px solid #F59E0B; margin-bottom:14px;">
@@ -76,13 +77,10 @@ with st.sidebar:
 
     u = st.session_state.current_user
     if u:
-        st.success(f"👤 **{u['nama_lengkap']}**\n\nPaket: `{u['role']}`")
         if st.button("🚪 Keluar (Logout)", use_container_width=True):
             st.session_state.current_user = None
             st.session_state.active_nav = "1. UI Dashboard & Portal Umum"
             st.rerun()
-    else:
-        st.info("Mode Pengunjung Umum • Coba 1 Try Out 10 Soal SKD langsung dari Dashboard Utama.")
 
     selected_nav = st.radio(
         "Navigasi Multi-Role UI:",
@@ -398,7 +396,6 @@ elif nav == "2. UI Login & Registrasi Member":
             else ["Formasi Umum (PG: TWK 65, TIU 80, TKP 166)"]
         )
 
-        # Bangun opsi paket dari Pengaturan Paket Try Out yang disiapkan Admin
         paket_records = df_paket_admin.to_dict("records") if not df_paket_admin.empty else []
         paket_display_map = {}
         for rec in paket_records:
@@ -415,24 +412,35 @@ elif nav == "2. UI Login & Registrasi Member":
                 "nama_paket": "Member Premium SKD",
                 "role_akses": "Member Premium SKD",
                 "harga_rp": 99000,
+                "jumlah_simulasi": 5,
+                "jumlah_soal": 110,
+                "durasi_menit": 100,
+                "difficulty_level": "Intermediate (Menengah)",
                 "deskripsi": "Paket standar Member Premium SKD."
             }
+
+        rg_paket_label = st.selectbox(
+            "Pilih Paket Keanggotaan (Terintegrasi Real-Time dari Pengaturan Paket Try Out Admin):",
+            list(paket_display_map.keys()),
+            key="reg_pilih_paket_admin_sync"
+        )
+        chosen_pkg = paket_display_map[rg_paket_label]
+        hrg_preview = f"Rp {int(chosen_pkg['harga_rp']):,}".replace(",", ".")
+        st.caption(
+            f"📌 **Rincian Paket Terpilih (`{chosen_pkg['kode_paket']}`):** Hak Akses **{chosen_pkg['role_akses']}** • "
+            f"Biaya **{hrg_preview}** • {chosen_pkg.get('deskripsi', '')}"
+        )
 
         with st.form("form_registrasi_tanpa_nik"):
             rg_nama = st.text_input("Nama Lengkap & Gelar")
             rg_email = st.text_input("Alamat Email Aktif")
             rg_wa = st.text_input("Nomor WhatsApp Aktif (untuk konfirmasi verifikasi)")
             rg_pass = st.text_input("Buat Kata Sandi (Minimal 6 karakter)", type="password")
-            rg_paket_label = st.selectbox(
-                "Pilih Paket Keanggotaan (Sesuai Pengaturan Paket Try Out Admin):",
-                list(paket_display_map.keys())
-            )
             rc1, rc2 = st.columns(2)
             rg_waktu = rc1.selectbox("Mode Waktu CAT (Diktum F.2 & G.3):", waktu_opts)
             rg_formasi = rc2.selectbox("Jenis Penetapan Formasi:", formasi_opts)
 
             if st.form_submit_button("✅ Daftar Akun Sekarang", type="primary"):
-                chosen_pkg = paket_display_map[rg_paket_label]
                 rg_role = chosen_pkg["role_akses"]
                 rg_kode_pk = chosen_pkg["kode_paket"]
                 rg_nama_pk = chosen_pkg["nama_paket"]
