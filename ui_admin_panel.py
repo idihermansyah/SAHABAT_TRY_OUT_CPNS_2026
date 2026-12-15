@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 ui_admin_panel.py
-Panel Lengkap Member Operator & Admin:
+Panel Lengkap Member Operator & Administrator Utama:
 1. Manajemen Bank Soal (Template Excel & CSV, Upload Excel/CSV, Filter, Pencarian, Edit, Ceklis, Ceklis ALL, Hapus)
 2. Manajemen Member & Verifikasi Pembayaran (Filter, Pencarian, Edit, Ceklis, Ceklis ALL, Hapus)
 3. Pengaturan Paket Try Out (Input Paket, Filter, Pencarian, Edit, Ceklis, Ceklis ALL, Hapus)
@@ -14,7 +14,7 @@ from datetime import datetime
 import pandas as pd
 import streamlit as st
 
-from database import get_connection, init_db, hash_password
+from database import get_connection, init_db
 from config_regulasi import (
     DEFAULT_ADMIN_EMAIL,
     DIFFICULTY_LEVELS,
@@ -26,10 +26,10 @@ from config_regulasi import (
 def _generate_template_df():
     return pd.DataFrame([
         {
-            "kode_soal": "TWK-NEW-01",
+            "kode_soal": "TWK-TPL-01",
             "jenis_ujian": "SKD",
             "kategori": "TWK",
-            "sub_materi": "Bahasa Indonesia (Kebahasaan & Pemahaman Informasi)",
+            "sub_materi": "5) Bahasa Indonesia (Kebahasaan & Kemampuan Berbahasa)",
             "difficulty_level": "Intermediate (Menengah)",
             "pertanyaan": "Contoh pertanyaan TWK Bahasa Indonesia sesuai EYD V...",
             "opsi_a": "Pilihan A",
@@ -46,10 +46,10 @@ def _generate_template_df():
             "pembahasan": "Penjelasan lengkap jawaban benar B."
         },
         {
-            "kode_soal": "TKP-NEW-01",
+            "kode_soal": "TKP-TPL-01",
             "jenis_ujian": "SKD",
             "kategori": "TKP",
-            "sub_materi": "Pelayanan Publik",
+            "sub_materi": "1) Pelayanan Publik",
             "difficulty_level": "HOTS & FR (Tinggi / Field Report)",
             "pertanyaan": "Contoh studi kasus pelayanan publik TKP skala 1-5...",
             "opsi_a": "Opsi skor 2",
@@ -73,14 +73,17 @@ def render_admin_operator_panel():
     st.markdown("""
     <div class="hero-navy">
         <span class="badge-gold">PANEL KENDALI TERPUSAT</span>
-        <h1>7. UI Member Operator & Administrator Utama</h1>
+        <h1>6. UI Member Operator & Administrator Utama</h1>
         <p>Kelola Bank Soal (Excel/CSV), Verifikasi Member, Pengaturan Paket, Data Induk Terintegrasi, serta Berita & Pengumuman.</p>
     </div>
     """, unsafe_allow_html=True)
 
     user = st.session_state.get("current_user")
     if not user or user.get("role") not in ["Admin", "Operator"]:
-        st.warning("🔒 Akses Terbatas: Silakan login menggunakan akun **Admin** (`idihermansyah677@gmail.com`) atau **Operator** pada menu **2. UI Login & Registrasi Member** terlebih dahulu.")
+        st.warning(
+            "🔒 Akses Terbatas: Silakan login menggunakan akun **Admin Utama** "
+            "(`idihermansyah677@gmail.com`) atau **Operator** pada menu **2. UI Login & Registrasi Member**."
+        )
         return
 
     tab_soal, tab_member, tab_paket, tab_induk, tab_berita = st.tabs([
@@ -101,13 +104,25 @@ def render_admin_operator_panel():
 
         with c_dl1:
             csv_bytes = tpl_df.to_csv(index=False).encode("utf-8")
-            st.download_button("⬇️ Template Soal (.CSV)", data=csv_bytes, file_name="template_bank_soal_cpns2026.csv", mime="text/csv", use_container_width=True)
+            st.download_button(
+                "⬇️ Template Soal (.CSV)",
+                data=csv_bytes,
+                file_name="template_bank_soal_cpns2026.csv",
+                mime="text/csv",
+                use_container_width=True
+            )
 
         with c_dl2:
             excel_buf = io.BytesIO()
             with pd.ExcelWriter(excel_buf, engine="openpyxl") as writer:
                 tpl_df.to_excel(writer, index=False, sheet_name="BankSoal_2026")
-            st.download_button("⬇️ Template Soal (.XLSX)", data=excel_buf.getvalue(), file_name="template_bank_soal_cpns2026.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", use_container_width=True)
+            st.download_button(
+                "⬇️ Template Soal (.XLSX)",
+                data=excel_buf.getvalue(),
+                file_name="template_bank_soal_cpns2026.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                use_container_width=True
+            )
 
         with c_up:
             uploaded_file = st.file_uploader("Upload File Soal (.xlsx / .xls / .csv)", type=["xlsx", "xls", "csv"], key="upload_bank_soal")
@@ -134,7 +149,7 @@ def render_admin_operator_panel():
                                 kode,
                                 str(r.get("jenis_ujian", "SKD")),
                                 str(r.get("kategori", "TWK")),
-                                str(r.get("sub_materi", "Nasionalisme")),
+                                str(r.get("sub_materi", "1) Nasionalisme")),
                                 str(r.get("difficulty_level", "Intermediate (Menengah)")),
                                 str(r.get("pertanyaan", "")),
                                 str(r.get("opsi_a", "")),
@@ -269,12 +284,17 @@ def render_admin_operator_panel():
     with tab_member:
         st.subheader("Tabel Member & Verifikasi Pembayaran")
         mf1, mf2, mf3 = st.columns([1, 1, 2])
-        flt_role = mf1.selectbox("Filter Paket/Role:", ["SEMUA", "Member Premium SKD", "Member Premium SKB", "Member Gold (SKD & SKB)", "Operator", "Admin"])
+        flt_role = mf1.selectbox("Filter Paket/Role:", [
+            "SEMUA", "Member Premium SKD", "Member Premium SKB", "Member Gold (SKD & SKB)", "Operator", "Admin"
+        ])
         flt_stat = mf2.selectbox("Filter Status:", ["SEMUA", "Aktif", "Menunggu Verifikasi Admin", "Nonaktif"])
         cari_mem = mf3.text_input("🔍 Pencarian Nama / Email / WhatsApp:")
 
         conn = get_connection()
-        df_mem = pd.read_sql_query("SELECT id, nama_lengkap, email, no_wa, role, status_akun, mode_waktu_cat, jenis_formasi, created_at FROM users ORDER BY id DESC", conn)
+        df_mem = pd.read_sql_query(
+            "SELECT id, nama_lengkap, email, no_wa, role, status_akun, mode_waktu_cat, jenis_formasi, created_at FROM users ORDER BY id DESC",
+            conn
+        )
         conn.close()
 
         if flt_role != "SEMUA":
@@ -333,14 +353,16 @@ def render_admin_operator_panel():
                 st.rerun()
 
         if bm3.button("🗑️ Hapus Member Terceklis"):
-            # Lindungi akun Administrator Utama agar tidak pernah terhapus saat Ceklis ALL
             ids_del = edited_mem[
                 (edited_mem["Pilih"] == True) &
                 (edited_mem["email"].str.lower() != DEFAULT_ADMIN_EMAIL.lower())
             ]["id"].tolist()
             if ids_del:
                 conn = get_connection()
-                conn.executemany("DELETE FROM users WHERE id=? AND LOWER(email) != LOWER(?)", [(int(i), DEFAULT_ADMIN_EMAIL) for i in ids_del])
+                conn.executemany(
+                    "DELETE FROM users WHERE id=? AND LOWER(email) != LOWER(?)",
+                    [(int(i), DEFAULT_ADMIN_EMAIL) for i in ids_del]
+                )
                 conn.commit()
                 conn.close()
                 st.success(f"🗑️ {len(ids_del)} akun member dihapus (Akun Admin Utama tetap terlindungi).")
@@ -362,7 +384,7 @@ def render_admin_operator_panel():
 
                 pc4, pc5, pc6 = st.columns(3)
                 pk_role = pc4.selectbox("Hak Akses Role", [
-                    "Semua Member", "Member Premium SKD", "Member Premium SKB", "Member Gold (SKD & SKB)"
+                    "Semua Pengunjung", "Member Premium SKD", "Member Premium SKB", "Member Gold (SKD & SKB)"
                 ])
                 pk_diff = pc5.selectbox("Tingkat Kesulitan Soal", DIFFICULTY_LEVELS)
                 pk_stat = pc6.selectbox("Status", ["Aktif", "Nonaktif"])
@@ -387,7 +409,9 @@ def render_admin_operator_panel():
                     st.rerun()
 
         pf1, pf2 = st.columns([1, 2])
-        flt_pk_role = pf1.selectbox("Filter Role Paket:", ["SEMUA", "Semua Member", "Member Premium SKD", "Member Premium SKB", "Member Gold (SKD & SKB)"])
+        flt_pk_role = pf1.selectbox("Filter Role Paket:", [
+            "SEMUA", "Semua Pengunjung", "Member Premium SKD", "Member Premium SKB", "Member Gold (SKD & SKB)"
+        ])
         cari_pk = pf2.text_input("🔍 Pencarian Kode / Nama Paket:")
 
         conn = get_connection()
@@ -445,18 +469,18 @@ def render_admin_operator_panel():
     # ==========================================================================
     with tab_induk:
         st.subheader("Pengaturan Data Induk Terintegrasi (Sinkron ke Registrasi, Dashboard & CAT BKN)")
-        grup_pilihan = st.selectbox("Pilih Kategori Data Induk:", [
-            "PAKET_KEANGGOTAAN",
-            "MODE_WAKTU_CAT",
-            "JENIS_FORMASI"
-        ], format_func=lambda x: {
-            "PAKET_KEANGGOTAAN": "1. Pilih Paket Keanggotaan",
-            "MODE_WAKTU_CAT": "2. Mode Waktu CAT (Diktum F.2 & G.3)",
-            "JENIS_FORMASI": "3. Jenis Penetapan Formasi"
-        }[x])
+        grup_pilihan = st.selectbox(
+            "Pilih Kategori Data Induk:",
+            ["PAKET_KEANGGOTAAN", "MODE_WAKTU_CAT", "JENIS_FORMASI"],
+            format_func=lambda x: {
+                "PAKET_KEANGGOTAAN": "1. Pilih Paket Keanggotaan",
+                "MODE_WAKTU_CAT": "2. Mode Waktu CAT (Diktum F.2 & G.3)",
+                "JENIS_FORMASI": "3. Jenis Penetapan Formasi"
+            }[x]
+        )
 
         with st.form("form_tambah_induk"):
-            ic1, ic2, ic3, ic4 = st.columns([1, 2, 1, 1])
+            ic1, ic2, ic3, ic4 = st.columns([1, 2, 1.5, 0.8])
             ind_kode = ic1.text_input("Kode Item", value=f"IND-{int(datetime.now().timestamp())%10000}")
             ind_label = ic2.text_input("Label Tampilan di Sistem")
             ind_val = ic3.text_input("Nilai / Parameter")
@@ -471,11 +495,15 @@ def render_admin_operator_panel():
                     """, (grup_pilihan, ind_kode.strip(), ind_label.strip(), ind_val.strip(), int(ind_urut)))
                     conn.commit()
                     conn.close()
-                    st.success("✅ Item data induk berhasil ditambahkan dan terintegrasi!")
+                    st.success("✅ Item data induk berhasil ditambahkan dan terintegrasi ke seluruh sistem!")
                     st.rerun()
 
         conn = get_connection()
-        df_ind = pd.read_sql_query("SELECT * FROM master_settings WHERE grup_induk = ? ORDER BY urutan ASC, id ASC", conn, params=[grup_pilihan])
+        df_ind = pd.read_sql_query(
+            "SELECT * FROM master_settings WHERE grup_induk = ? ORDER BY urutan ASC, id ASC",
+            conn,
+            params=[grup_pilihan]
+        )
         conn.close()
 
         ceklis_all_ind = st.checkbox("☑️ Ceklis ALL Data Induk", key="ceklis_all_ind")
@@ -531,13 +559,19 @@ def render_admin_operator_panel():
                     conn.execute("""
                     INSERT INTO berita_pengumuman (tipe, judul, ringkasan, isi_lengkap, penulis, status_publish, created_at)
                     VALUES (?, ?, ?, ?, ?, 'Terbit', ?)
-                    """, (b_tipe, b_judul.strip(), b_ringkas.strip(), b_isi.strip(), user["nama_lengkap"], datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
+                    """, (
+                        b_tipe, b_judul.strip(), b_ringkas.strip(), b_isi.strip(),
+                        user["nama_lengkap"], datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                    ))
                     conn.commit()
                     conn.close()
                     st.success("✅ Berita/Pengumuman berhasil diterbitkan!")
                     st.rerun()
 
         conn = get_connection()
-        df_brt = pd.read_sql_query("SELECT id, tipe, judul, ringkasan, status_publish, created_at FROM berita_pengumuman ORDER BY id DESC", conn)
+        df_brt = pd.read_sql_query(
+            "SELECT id, tipe, judul, ringkasan, status_publish, created_at FROM berita_pengumuman ORDER BY id DESC",
+            conn
+        )
         conn.close()
         st.dataframe(df_brt, use_container_width=True, hide_index=True)

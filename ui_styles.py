@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 """
 ui_styles.py
-Gaya Visual Elegan & Profesional (Identik dengan Pratinjau Landing Page & CAT BKN):
+Gaya Visual Elegan & Profesional:
 Tipografi : Plus Jakarta Sans & Inter
 Palet     : Deep Navy (#0A192F), Indigo (#4F46E5), Gold (#F59E0B), Teal (#0D9488)
-Dioptimalkan ringan (CSS murni tanpa aset berat) agar lancar pada jaringan tidak stabil.
+Dioptimalkan ringan agar mudah diakses di semua perangkat & jaringan kurang stabil.
 """
 
 import streamlit as st
@@ -15,15 +15,13 @@ def inject_custom_css():
     <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
 
-    /* Tipografi Utama: Inter untuk Body, Form, Tabel, & Tombol */
     html, body, [class*="css"], .stMarkdown, .stText, p, label, input, select, textarea, button, td, th {
         font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif !important;
         color: #1E293B;
         letter-spacing: -0.01em;
     }
 
-    /* Tipografi Display: Plus Jakarta Sans untuk Seluruh Heading & Metrik Utama */
-    h1, h2, h3, h4, .font-display, .brand-title, [data-testid="stMetricValue"], [data-testid="stHeadingWithActionElements"] {
+    h1, h2, h3, h4, .font-display, [data-testid="stMetricValue"], [data-testid="stHeadingWithActionElements"] {
         font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif !important;
         font-weight: 800 !important;
         letter-spacing: -0.025em !important;
@@ -33,12 +31,9 @@ def inject_custom_css():
         background: linear-gradient(180deg, #F8FAFC 0%, #EEF2FF 30%, #F8FAFC 100%);
     }
 
-    /* Glass Navbar Atas */
     .glass-topbar {
-        background: rgba(255, 255, 255, 0.92);
-        backdrop-filter: blur(12px);
-        -webkit-backdrop-filter: blur(12px);
-        border: 1px solid rgba(226, 232, 240, 0.9);
+        background: rgba(255, 255, 255, 0.94);
+        border: 1px solid rgba(226, 232, 240, 0.95);
         border-radius: 18px;
         padding: 14px 22px;
         display: flex;
@@ -50,11 +45,10 @@ def inject_custom_css():
         margin-bottom: 18px;
     }
 
-    /* Hero Banner Deep Navy (#0A192F) + Indigo (#4F46E5) + Gold (#F59E0B) */
     .hero-navy {
         background: linear-gradient(135deg, #0A192F 0%, #172A45 55%, #4F46E5 100%);
         color: #FFFFFF;
-        padding: 28px 32px;
+        padding: 26px 30px;
         border-radius: 22px;
         border-left: 6px solid #F59E0B;
         box-shadow: 0 14px 30px -6px rgba(10, 25, 47, 0.25);
@@ -64,24 +58,23 @@ def inject_custom_css():
         font-family: 'Plus Jakarta Sans', sans-serif !important;
         color: #FFFFFF !important;
         margin: 8px 0 8px 0;
-        font-size: 1.75rem;
-        line-height: 1.2;
+        font-size: 1.7rem;
+        line-height: 1.22;
     }
     .hero-navy p {
         color: #CBD5E1 !important;
         margin: 0;
-        font-size: 0.94rem;
+        font-size: 0.93rem;
         line-height: 1.6;
     }
 
-    /* Hero Split Section ala Landing Page Modern */
     .hero-split-wrap {
         background: linear-gradient(135deg, #F8FAFC 0%, #EEF2FF 55%, #FFFFFF 100%);
         border: 1px solid #E2E8F0;
         border-radius: 24px;
-        padding: 28px;
+        padding: 26px;
         box-shadow: 0 10px 30px -10px rgba(15, 23, 42, 0.08);
-        margin-bottom: 20px;
+        margin-bottom: 18px;
     }
     .hero-gradient-text {
         background: linear-gradient(90deg, #4F46E5, #2563EB);
@@ -89,7 +82,6 @@ def inject_custom_css():
         -webkit-text-fill-color: transparent;
     }
 
-    /* Kartu Metrik, Mockup Hasil & Paket */
     .pro-card {
         background: #FFFFFF;
         border: 1px solid #E2E8F0;
@@ -97,7 +89,6 @@ def inject_custom_css():
         padding: 20px 22px;
         box-shadow: 0 6px 20px -4px rgba(15, 23, 42, 0.05);
         margin-bottom: 14px;
-        transition: transform 0.2s ease, box-shadow 0.2s ease;
     }
     .gold-vip-card {
         background: linear-gradient(145deg, #0A192F 0%, #112240 65%, #451A03 100%);
@@ -112,7 +103,6 @@ def inject_custom_css():
         color: #F8FAFC !important;
     }
 
-    /* Progress Bar SKD Mockup */
     .pg-track {
         width: 100%;
         height: 9px;
@@ -126,7 +116,6 @@ def inject_custom_css():
     .pg-fill-indigo  { height: 100%; background: #4F46E5; border-radius: 999px; }
     .pg-fill-gold    { height: 100%; background: #F59E0B; border-radius: 999px; }
 
-    /* Badges */
     .badge-indigo {
         background: #EEF2FF;
         color: #4F46E5 !important;
@@ -168,7 +157,6 @@ def inject_custom_css():
         display: inline-block;
     }
 
-    /* Header Khusus Layar CAT BKN */
     .bkn-header {
         background: linear-gradient(90deg, #082F49 0%, #0C4A6E 50%, #082F49 100%);
         color: #FFFFFF;
@@ -189,7 +177,6 @@ def inject_custom_css():
         box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
     }
 
-    /* Tombol Utama */
     div.stButton > button[kind="primary"] {
         background: linear-gradient(135deg, #4F46E5 0%, #4338CA 100%);
         border: none;

@@ -1,14 +1,15 @@
 # -*- coding: utf-8 -*-
 """
 config_regulasi.py
-Konstanta Resmi & Matriks Kisi-Kisi Keputusan Menteri PANRB Nomor 674 Tahun 2026
+Konstanta Resmi, Matriks Kisi-Kisi, Pembobotan, dan Nilai Ambang Batas
+Keputusan Menteri PANRB Nomor 674 Tahun 2026
 Tentang Mekanisme Seleksi Pengadaan PNS dan Nilai Ambang Batas SKD TA 2026.
 """
 
 APP_NAME = "Sahabat Try Out CPNS 2026"
 APP_SUBTITLE = "Platform Simulasi CAT Berstandar BKN • KepmenPANRB No. 674 Tahun 2026"
 
-# Akun Administrator Utama & Informasi Pembayaran Resmi
+# Akun Administrator Utama & Kontak Verifikasi Resmi
 DEFAULT_ADMIN_EMAIL = "idihermansyah677@gmail.com"
 DEFAULT_ADMIN_PASS  = "Ped2nncdba*"
 ADMIN_WA_CONTACT    = "085290324023"
@@ -28,7 +29,7 @@ PALETTE = {
     "surface": "#FFFFFF",
 }
 
-# Tingkat Kesulitan Soal (Spesifikasi Kalibrasi Kognitif)
+# Spesifikasi Klasifikasi Tingkat Kesulitan Soal (difficulty_level)
 DIFFICULTY_LEVELS = [
     "Basic / Standard (Dasar)",
     "Intermediate (Menengah)",
@@ -38,34 +39,35 @@ DIFFICULTY_LEVELS = [
 # Kisi-Kisi Resmi Materi SKD (Diktum F.1 KepmenPANRB No. 674 Tahun 2026)
 KISI_KISI_SKD_2026 = {
     "TWK": [
-        "Nasionalisme",
-        "Integritas",
-        "Bela Negara",
-        "Empat Konsensus Kebangsaan (Pancasila, UUD 1945, NKRI, Bhinneka Tunggal Ika)",
-        "Bahasa Indonesia (Kebahasaan & Kemampuan Berbahasa)"
+        "1) Nasionalisme",
+        "2) Integritas",
+        "3) Bela Negara",
+        "4) Empat Konsensus Kebangsaan (Pancasila, UUD 1945, NKRI, Bhinneka Tunggal Ika)",
+        "5) Bahasa Indonesia (Kebahasaan & Kemampuan Berbahasa)"
     ],
     "TIU": [
-        "Kemampuan Verbal - Silogisme",
-        "Kemampuan Verbal - Penalaran Induktif",
-        "Kemampuan Verbal - Analitis",
-        "Kemampuan Numerik - Berhitung",
-        "Kemampuan Numerik - Deret Angka",
-        "Kemampuan Numerik - Perbandingan Kuantitatif",
-        "Kemampuan Numerik - Soal Cerita",
-        "Kemampuan Figural - Serial",
-        "Kemampuan Figural - Analogi",
-        "Kemampuan Figural - Penalaran Matriks"
+        "1a) Kemampuan Verbal - Silogisme",
+        "1b) Kemampuan Verbal - Penalaran Induktif",
+        "1c) Kemampuan Verbal - Analitis",
+        "2a) Kemampuan Numerik - Berhitung",
+        "2b) Kemampuan Numerik - Deret Angka",
+        "2c) Kemampuan Numerik - Perbandingan Kuantitatif",
+        "2d) Kemampuan Numerik - Soal Cerita",
+        "3a) Kemampuan Figural - Serial",
+        "3b) Kemampuan Figural - Analogi",
+        "3c) Kemampuan Figural - Penalaran Matriks"
     ],
     "TKP": [
-        "Pelayanan Publik",
-        "Jejaring Kerja",
-        "Sosial Budaya",
-        "Adaptasi Terhadap Perkembangan TIK",
-        "Profesionalisme",
-        "Anti Radikalisme"
+        "1) Pelayanan Publik",
+        "2) Jejaring Kerja",
+        "3) Sosial Budaya",
+        "4) Adaptasi Terhadap Perkembangan TIK",
+        "5) Profesionalisme",
+        "6) Anti Radikalisme"
     ]
 }
 
+# Kisi-Kisi Materi SKB (Diktum G.1 - G.4 KepmenPANRB No. 674 Tahun 2026)
 KISI_KISI_SKB_2026 = [
     "SKB - Kompetensi Teknis Jabatan Fungsional (JF)",
     "SKB - Kompetensi Teknis Jabatan Pelaksana",
@@ -87,10 +89,22 @@ PASSING_GRADE_SKD = {
 SKOR_MAKS_SKD = {"TWK": 150, "TIU": 175, "TKP": 225, "TOTAL": 550}
 JUMLAH_SOAL_SKD = {"TWK": 30, "TIU": 35, "TKP": 45, "TOTAL": 110}
 
-# Referensi Belajar untuk Rekomendasi Pasca-Ujian
+# Referensi Strategi Belajar untuk Rekomendasi Pasca-Ujian
 REKOMENDASI_MATERI = {
-    "TWK": "Perdalam implementasi nilai Pancasila, pasal-pasal kunci UUD NRI 1945, integritas ASN, bela negara, serta kaidah EYD V Bahasa Indonesia.",
-    "TIU": "Latih kecepatan penarikan kesimpulan silogisme & penalaran induktif, pola deret bertingkat, perbandingan kuantitatif, dan rotasi figural.",
-    "TKP": "Utamakan opsi jawaban yang mencerminkan pelayanan publik tanpa pamrih, kolaborasi jejaring kerja, etika TIK, dan ketegasan anti radikalisme.",
-    "SKB": "Fokus pada regulasi PermenPANRB jabatan terkait, standar operasional prosedur teknis, serta ketelitian analisis studi kasus bidang formasi."
+    "TWK": (
+        "Perdalam implementasi nilai Pancasila, pasal-pasal kunci UUD NRI 1945, "
+        "integritas & anti-korupsi ASN, bela negara, serta kaidah EYD V Bahasa Indonesia."
+    ),
+    "TIU": (
+        "Latih kecepatan penarikan kesimpulan silogisme & penalaran induktif (generalisasi tren), "
+        "pola deret bertingkat, perbandingan kuantitatif, analitis syarat batas, serta rotasi figural."
+    ),
+    "TKP": (
+        "Utamakan opsi jawaban yang mencerminkan pelayanan publik tanpa pamrih, kolaborasi "
+        "jejaring kerja lintas unit, etika TIK, dan ketegasan prosedural anti radikalisme."
+    ),
+    "SKB": (
+        "Fokus pada regulasi PermenPANRB jabatan terkait, standar operasional prosedur teknis, "
+        "serta ketelitian analisis studi kasus dan perhitungan bidang formasi."
+    )
 }

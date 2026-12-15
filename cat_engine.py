@@ -10,17 +10,16 @@ import pandas as pd
 from database import get_connection, init_db
 from config_regulasi import (
     PASSING_GRADE_SKD,
-    SKOR_MAKS_SKD,
     REKOMENDASI_MATERI,
 )
 
 
 def draw_randomized_exam(jenis_ujian: str = "SKD", jumlah_soal: int = 110, difficulty_filter: str = "SEMUA"):
     """
-    Menarik dan mengacak soal secara random untuk mencegah kerja sama antar peserta.
-    - Jika SKD 110 soal: proporsi resmi 30 TWK, 35 TIU, 45 TKP.
-    - Jika SKD 10 soal (Dashboard Kilat): proporsi 3 TWK, 3 TIU, 4 TKP.
-    - Jika SKB 80/100 soal: proporsi merata dari bank soal SKB.
+    Menarik dan mengacak soal secara random untuk menghindari kerja sama antar peserta.
+    - SKD 110 soal: 30 TWK, 35 TIU, 45 TKP (acak di dalam masing-masing sub-tes).
+    - SKD 10 soal (Dashboard Kilat): 3 TWK, 3 TIU, 4 TKP (acak random).
+    - SKB 80 atau 100 soal: acak random dari bank soal SKB.
     """
     init_db()
     conn = get_connection()
@@ -62,7 +61,6 @@ def draw_randomized_exam(jenis_ujian: str = "SKD", jumlah_soal: int = 110, diffi
                 base_q["kode_soal"] = f"{base_q['kode_soal']}-V{idx + 1}"
             selected_records.append(base_q)
 
-    # Tambahkan nomor urut tampilan 1..N (khusus SKD tetap terurut TWK -> TIU -> TKP namun soal di dalamnya teracak)
     for i, item in enumerate(selected_records, start=1):
         item["nomor_tampil"] = i
     return selected_records
@@ -70,8 +68,9 @@ def draw_randomized_exam(jenis_ujian: str = "SKD", jumlah_soal: int = 110, diffi
 
 def evaluate_cat_exam(questions: list, answers: dict, jenis_ujian: str, formasi_label: str = "Umum"):
     """
-    Menghitung skor akhir, status ambang batas (Passing Grade), akurasi per sub-materi,
-    dan menyusun rekomendasi peningkatan pengetahuan yang mendalam & akurat.
+    Menghitung skor akhir sesuai pembobotan KepmenPANRB 674/2026,
+    mengevaluasi status Nilai Ambang Batas (Passing Grade), menyusun analisis
+    diagnostik mendalam per sub-materi, serta rekomendasi peningkatan pengetahuan.
     """
     skor_twk = 0
     skor_tiu = 0
@@ -127,14 +126,14 @@ def evaluate_cat_exam(questions: list, answers: dict, jenis_ujian: str, formasi_
             "No": no,
             "Kategori": kat,
             "Sub-Materi": sub,
-            "Kesulitan": q["difficulty_level"],
-            "Jawaban Anda": ans if ans else "Kosong",
+            "Tingkat Kesulitan": q["difficulty_level"],
+            "Jawaban Anda": ans if ans else "Tidak Dijawab",
             "Kunci": kunci,
             "Poin": poin_soal,
             "Pembahasan": q.get("pembahasan", "-")
         })
 
-    # Tentukan Passing Grade sesuai Jenis Penetapan Formasi
+    # Tentukan Nilai Ambang Batas sesuai Jenis Penetapan Formasi
     pg_key = "Umum"
     if "Cumlaude" in formasi_label or "Diaspora" in formasi_label:
         pg_key = "Cumlaude / Diaspora"
@@ -145,7 +144,6 @@ def evaluate_cat_exam(questions: list, answers: dict, jenis_ujian: str, formasi_
     total_soal = len(questions)
 
     if jenis_ujian == "SKD":
-        # Skala proporsional apabila simulasi kilat 10 soal
         scale = 110 / total_soal if total_soal > 0 else 1.0
         est_twk = round(skor_twk * scale)
         est_tiu = round(skor_tiu * scale)
@@ -153,7 +151,10 @@ def evaluate_cat_exam(questions: list, answers: dict, jenis_ujian: str, formasi_
         skor_total = skor_twk + skor_tiu + skor_tkp
 
         lulus_pg = (est_twk >= pg["TWK"]) and (est_tiu >= pg["TIU"]) and (est_tkp >= pg["TKP"])
-        status_kelulusan = "MEMENUHI NILAI AMBANG BATAS (LULUS PG)" if lulus_pg else "BELUM MEMENUHI NILAI AMBANG BATAS"
+        status_kelulusan = (
+            "MEMENUHI NILAI AMBANG BATAS (LULUS PG)"
+            if lulus_pg else "BELUM MEMENUHI NILAI AMBANG BATAS"
+        )
     else:
         maks_skb = total_soal * 5
         afirmasi_bonus = 0
@@ -165,18 +166,21 @@ def evaluate_cat_exam(questions: list, answers: dict, jenis_ujian: str, formasi_
         persen = (skor_akhir_skb / maks_skb * 100) if maks_skb > 0 else 0
         status_kelulusan = f"SKOR AKHIR SKB: {skor_akhir_skb}/{maks_skb} ({persen:.1f}%)"
 
-    # Susun Analisis Sub-Materi & Rekomendasi Peningkatan Pengetahuan
+    # Analisis Sub-Materi & Rekomendasi Peningkatan Pengetahuan
     analisis_sub = []
     rekomendasi_list = []
     for sub_name, st_val in sub_stats.items():
         akurasi = (st_val["skor"] / st_val["maks"] * 100) if st_val["maks"] > 0 else 0
-        status_sub = "Kuat (≥80%)" if akurasi >= 80 else ("Cukup (60–79%)" if akurasi >= 60 else "Prioritas Ditingkatkan (<60%)")
+        status_sub = (
+            "Sangat Kuat (≥80%)" if akurasi >= 80
+            else ("Cukup Baik (60–79%)" if akurasi >= 60 else "Prioritas Ditingkatkan (<60%)")
+        )
         analisis_sub.append({
             "Kategori": st_val["kategori"],
             "Sub-Materi (KepmenPANRB 674/2026)": sub_name,
-            "Jumlah Soal": st_val["total"],
+            "Butir Soal": st_val["total"],
             "Skor Diperoleh": f"{st_val['skor']} / {st_val['maks']}",
-            "Tingkat Penguasaan (%)": round(akurasi, 1),
+            "Penguasaan (%)": round(akurasi, 1),
             "Status Diagnostik": status_sub
         })
         if akurasi < 75:
@@ -187,7 +191,8 @@ def evaluate_cat_exam(questions: list, answers: dict, jenis_ujian: str, formasi_
 
     if not rekomendasi_list:
         rekomendasi_list.append(
-            "• **Performa Sangat Baik (≥75% di seluruh sub-materi):** Pertahankan konsistensi manajemen waktu (<50 detik/soal) dan tingkatkan latihan pada level **HOTS & FR**."
+            "• **Penguasaan Materi Sangat Baik (≥75% di seluruh sub-materi):** Pertahankan kecepatan "
+            "pengerjaan (<50 detik/soal) dan tingkatkan simulasi pada level **HOTS & FR**."
         )
 
     return {

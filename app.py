@@ -2,7 +2,14 @@
 """
 app.py
 Aplikasi Utama Sahabat Try Out CPNS 2026 - Multi-Role UI
-Navigasi Bersih 8 Menu Utama (Tanpa Menu 9 di dalam UI Website).
+Navigasi Bersih 7 Menu Utama:
+1. UI Dashboard & Portal Umum (1 Try Out 10 Soal SKD langsung bisa dicoba)
+2. UI Login & Registrasi Member (Tanpa NIK, Tanpa TPK, + Lupa Password Email OTP)
+3. UI Member Premium SKD (5 Try Out • 110 Soal • 100 Menit • Intermediate)
+4. UI Member Premium SKB (5 Try Out • 100 Soal • 90 Menit • Intermediate)
+5. UI Member Gold (SKD & SKB) (10 Try Out SKD + 5 Try Out SKB • HOTS & FR)
+6. UI Member Operator & Admin (CRUD Lengkap + Data Induk Terintegrasi)
+7. Simulasi CAT Sistem BKN (Acak Random + Analisis Mendalam)
 """
 
 import pandas as pd
@@ -10,11 +17,9 @@ import streamlit as st
 
 from config_regulasi import (
     APP_NAME,
-    APP_SUBTITLE,
     DEFAULT_ADMIN_EMAIL,
     ADMIN_WA_CONTACT,
     REKENING_PEMBAYARAN,
-    KISI_KISI_SKD_2026,
 )
 from database import (
     init_db,
@@ -36,11 +41,10 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# Pastikan database & akun Admin Utama langsung aktif setiap aplikasi berjalan
+# Pastikan database & akun Admin Utama langsung aktif otomatis saat aplikasi berjalan
 init_db()
 inject_custom_css()
 
-# Inisialisasi Session State
 if "current_user" not in st.session_state:
     st.session_state.current_user = None
 if "active_nav" not in st.session_state:
@@ -133,11 +137,10 @@ nav = st.session_state.active_nav
 
 # 1. UI DASHBOARD & PORTAL UMUM
 if nav == "1. UI Dashboard & Portal Umum":
-    # Glass Topbar Brand Header
-    st.markdown(f"""
+    st.markdown("""
     <div class="glass-topbar">
         <div style="display:flex; align-items:center; gap:12px;">
-            <div style="width:42px; height:42px; border-radius:12px; background:#0A192F; color:#FBBF24; display:flex; align-items:center; justify-content:center; font-size:20px; font-weight:800; box-shadow:0 4px 10px rgba(10,25,47,0.2);">🏆</div>
+            <div style="width:42px; height:42px; border-radius:12px; background:#0A192F; color:#FBBF24; display:flex; align-items:center; justify-content:center; font-size:20px; font-weight:800;">🏆</div>
             <div>
                 <div class="font-display" style="font-size:1.18rem; color:#0A192F; line-height:1.1;">Sahabat<span style="color:#4F46E5;">CPNS</span></div>
                 <div style="font-size:11px; font-weight:600; color:#64748B;">Try Out CAT Berstandar BKN • TA 2026</div>
@@ -150,7 +153,6 @@ if nav == "1. UI Dashboard & Portal Umum":
     </div>
     """, unsafe_allow_html=True)
 
-    # Hero Split Layout (Kiri: Headline & Trust Metrics, Kanan: Preview Kartu Hasil SKD)
     hero_col1, hero_col2 = st.columns([1.35, 1], gap="large")
     with hero_col1:
         st.markdown("""
@@ -190,7 +192,7 @@ if nav == "1. UI Dashboard & Portal Umum":
 
     with hero_col2:
         st.markdown("""
-        <div class="pro-card" style="padding:24px; border-radius:24px; box-shadow:0 16px 35px -8px rgba(15,23,42,0.1);">
+        <div class="pro-card" style="padding:24px; border-radius:24px;">
             <div style="display:flex; justify-content:space-between; align-items:flex-start; padding-bottom:14px; border-bottom:1px solid #F1F5F9;">
                 <div>
                     <span class="badge-emerald">LULUS PASSING GRADE</span>
@@ -207,13 +209,11 @@ if nav == "1. UI Dashboard & Portal Umum":
                     <span style="color:#059669;">115 / 150</span>
                 </div>
                 <div class="pg-track"><div class="pg-fill-emerald" style="width:76%;"></div></div>
-
                 <div style="display:flex; justify-content:space-between; font-size:12px; font-weight:600;">
                     <span>TIU (Ambang Batas: 80)</span>
                     <span style="color:#4F46E5;">135 / 175</span>
                 </div>
                 <div class="pg-track"><div class="pg-fill-indigo" style="width:77%;"></div></div>
-
                 <div style="display:flex; justify-content:space-between; font-size:12px; font-weight:600;">
                     <span>TKP (Ambang Batas: 166)</span>
                     <span style="color:#D97706;">188 / 225</span>
@@ -331,7 +331,10 @@ if nav == "1. UI Dashboard & Portal Umum":
 
     st.subheader("📰 Berita & Pengumuman Terbaru")
     conn = get_connection()
-    df_news = pd.read_sql_query("SELECT tipe, judul, ringkasan, isi_lengkap, created_at FROM berita_pengumuman WHERE status_publish='Terbit' ORDER BY id DESC LIMIT 5", conn)
+    df_news = pd.read_sql_query(
+        "SELECT tipe, judul, ringkasan, isi_lengkap, created_at FROM berita_pengumuman WHERE status_publish='Terbit' ORDER BY id DESC LIMIT 5",
+        conn
+    )
     conn.close()
     for _, n in df_news.iterrows():
         with st.expander(f"[{n['tipe']}] {n['judul']} ({n['created_at']})"):
@@ -343,7 +346,7 @@ elif nav == "2. UI Login & Registrasi Member":
     <div class="hero-navy">
         <span class="badge-indigo">PORTAL AUTENTIKASI TERPADU</span>
         <h1>2. UI Login, Registrasi & Lupa Password Member</h1>
-        <p>Registrasi praktis tanpa NIK & tanpa input nilai TPK. Dilengkapi pemulihan kata sandi otomatis ke email pengguna.</p>
+        <p>Registrasi praktis tanpa NIK & tanpa input nilai TPK. Dilengkapi fasilitas Lupa Password yang dikirim langsung ke email pengguna.</p>
     </div>
     """, unsafe_allow_html=True)
 
@@ -375,7 +378,7 @@ elif nav == "2. UI Login & Registrasi Member":
 
     with t_reg:
         st.info(
-            "💳 **Informasi Pembayaran & Verifikasi Paket Berbayar (Premium SKD, Premium SKB, Gold):**\n\n"
+            "💳 **Informasi Pembayaran & Verifikasi Paket Berbayar:**\n\n"
             f"• Pembayaran Melalui **{REKENING_PEMBAYARAN}**\n\n"
             f"• Status awal paket berbayar: **Menunggu verifikasi admin ({DEFAULT_ADMIN_EMAIL} / WA {ADMIN_WA_CONTACT})**"
         )
@@ -383,19 +386,28 @@ elif nav == "2. UI Login & Registrasi Member":
         df_waktu_induk = get_master_items("MODE_WAKTU_CAT")
         df_formasi_induk = get_master_items("JENIS_FORMASI")
 
-        waktu_opts = df_waktu_induk["label_item"].tolist() if not df_waktu_induk.empty else ["Reguler (100 Menit SKD / 90 Menit SKB)"]
-        formasi_opts = df_formasi_induk["label_item"].tolist() if not df_formasi_induk.empty else ["Formasi Umum"]
+        paket_opts = (
+            df_paket_induk["label_item"].tolist()
+            if not df_paket_induk.empty
+            else ["Member Premium SKD", "Member Premium SKB", "Member Gold (SKD & SKB)"]
+        )
+        waktu_opts = (
+            df_waktu_induk["label_item"].tolist()
+            if not df_waktu_induk.empty
+            else ["Reguler (100 Menit SKD / 90 Menit SKB)"]
+        )
+        formasi_opts = (
+            df_formasi_induk["label_item"].tolist()
+            if not df_formasi_induk.empty
+            else ["Formasi Umum (PG: TWK 65, TIU 80, TKP 166)"]
+        )
 
         with st.form("form_registrasi_tanpa_nik"):
             rg_nama = st.text_input("Nama Lengkap & Gelar")
             rg_email = st.text_input("Alamat Email Aktif")
             rg_wa = st.text_input("Nomor WhatsApp Aktif (untuk konfirmasi verifikasi)")
-            rg_pass = st.text_input("Buat Kata Sandi", type="password")
-            rg_role = st.selectbox("Pilih Paket Keanggotaan:", [
-                "Member Premium SKD",
-                "Member Premium SKB",
-                "Member Gold (SKD & SKB)"
-            ])
+            rg_pass = st.text_input("Buat Kata Sandi (Minimal 6 karakter)", type="password")
+            rg_role = st.selectbox("Pilih Paket Keanggotaan:", paket_opts)
             rc1, rc2 = st.columns(2)
             rg_waktu = rc1.selectbox("Mode Waktu CAT (Diktum F.2 & G.3):", waktu_opts)
             rg_formasi = rc2.selectbox("Jenis Penetapan Formasi:", formasi_opts)
@@ -409,7 +421,7 @@ elif nav == "2. UI Login & Registrasi Member":
                     )
                 else:
                     st.error(info_msg)
-    # Validasi Lupa Password & Pengiriman Email OTP
+
     with t_lupa:
         st.write("Masukkan email terdaftar Anda untuk menerima kode verifikasi OTP pengaturan ulang kata sandi.")
         with st.form("form_kirim_otp_email"):
@@ -449,7 +461,10 @@ elif nav == "3. UI Member Premium SKD":
 
     u = st.session_state.get("current_user")
     if not u or u.get("role") not in ["Member Premium SKD", "Member Gold (SKD & SKB)", "Admin", "Operator"]:
-        st.warning(f"🔒 Paket ini khusus **Member Premium SKD** atau **Member Gold**. Silakan daftar/login dan lakukan verifikasi ke Admin ({DEFAULT_ADMIN_EMAIL} / WA {ADMIN_WA_CONTACT}).")
+        st.warning(
+            f"🔒 Paket ini khusus **Member Premium SKD** atau **Member Gold**. "
+            f"Silakan daftar/login dan lakukan verifikasi ke Admin ({DEFAULT_ADMIN_EMAIL} / WA {ADMIN_WA_CONTACT})."
+        )
     else:
         for i in range(1, 6):
             c1, c2 = st.columns([3, 1])
@@ -471,7 +486,10 @@ elif nav == "4. UI Member Premium SKB":
 
     u = st.session_state.get("current_user")
     if not u or u.get("role") not in ["Member Premium SKB", "Member Gold (SKD & SKB)", "Admin", "Operator"]:
-        st.warning(f"🔒 Paket ini khusus **Member Premium SKB** atau **Member Gold**. Silakan daftar/login dan lakukan verifikasi ke Admin ({DEFAULT_ADMIN_EMAIL} / WA {ADMIN_WA_CONTACT}).")
+        st.warning(
+            f"🔒 Paket ini khusus **Member Premium SKB** atau **Member Gold**. "
+            f"Silakan daftar/login dan lakukan verifikasi ke Admin ({DEFAULT_ADMIN_EMAIL} / WA {ADMIN_WA_CONTACT})."
+        )
     else:
         for i in range(1, 6):
             c1, c2 = st.columns([3, 1])
@@ -493,7 +511,10 @@ elif nav == "5. UI Member Gold (SKD & SKB)":
 
     u = st.session_state.get("current_user")
     if not u or u.get("role") not in ["Member Gold (SKD & SKB)", "Admin", "Operator"]:
-        st.warning(f"🔒 Paket VIP ini khusus **Member Gold (SKD & SKB)**. Silakan registrasi dan konfirmasi pembayaran ke Admin ({DEFAULT_ADMIN_EMAIL} / WA {ADMIN_WA_CONTACT}).")
+        st.warning(
+            f"🔒 Paket VIP ini khusus **Member Gold (SKD & SKB)**. "
+            f"Silakan registrasi dan konfirmasi pembayaran ke Admin ({DEFAULT_ADMIN_EMAIL} / WA {ADMIN_WA_CONTACT})."
+        )
     else:
         col_g1, col_g2 = st.columns(2)
         with col_g1:

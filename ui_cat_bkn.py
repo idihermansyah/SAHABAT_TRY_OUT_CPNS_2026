@@ -2,7 +2,7 @@
 """
 ui_cat_bkn.py
 Antarmuka Simulasi CAT Persis Sistem Resmi BKN (KepmenPANRB No. 674 Tahun 2026)
-- Pengacakan soal otomatis untuk menghindari kerja sama antar peserta.
+- Pengacakan soal otomatis untuk mencegah kerja sama antar peserta.
 - Matriks tombol nomor soal (Hijau = Sudah Dijawab, Merah = Belum Dijawab).
 - Hitung mundur waktu realtime & auto-submit saat waktu habis.
 - Setelah selesai ujian: Analisis Diagnostik Mendalam, Akurat, Profesional & Rekomendasi Belajar.
@@ -17,7 +17,14 @@ from database import get_connection, get_master_items, init_db
 from cat_engine import draw_randomized_exam, evaluate_cat_exam
 
 
-def start_cat_session(title: str, jenis_ujian: str, jumlah_soal: int, durasi_menit: int, difficulty_filter: str, formasi_label: str = "Umum"):
+def start_cat_session(
+    title: str,
+    jenis_ujian: str,
+    jumlah_soal: int,
+    durasi_menit: int,
+    difficulty_filter: str,
+    formasi_label: str = "Umum",
+):
     """Memulai sesi ujian CAT BKN baru dengan pengacakan soal penuh."""
     questions = draw_randomized_exam(jenis_ujian, jumlah_soal, difficulty_filter)
     st.session_state.cat_questions = questions
@@ -46,7 +53,7 @@ def _finalize_exam():
     st.session_state.cat_active = False
 
     user = st.session_state.get("current_user")
-    email_u = user["email"] if user else "peserta_tamu@sahabatcpns.id"
+    email_u = user["email"] if user else "peserta_umum@sahabatcpns.id"
     nama_u  = user["nama_lengkap"] if user else "Peserta Simulasi Dashboard"
 
     conn = get_connection()
@@ -85,8 +92,16 @@ def render_cat_bkn_interface():
     with st.expander("🎛️ Pilih / Ganti Paket Simulasi CAT BKN, Mode Waktu & Formasi (Acak Random)", expanded=False):
         df_waktu = get_master_items("MODE_WAKTU_CAT")
         df_formasi = get_master_items("JENIS_FORMASI")
-        waktu_labels = df_waktu["label_item"].tolist() if not df_waktu.empty else ["Reguler (100 Menit SKD / 90 Menit SKB)", "Disabilitas Sensorik Netra (130 Menit SKD / 120 Menit SKB)"]
-        formasi_labels = df_formasi["label_item"].tolist() if not df_formasi.empty else ["Formasi Umum (PG: TWK 65, TIU 80, TKP 166)"]
+        waktu_labels = (
+            df_waktu["label_item"].tolist()
+            if not df_waktu.empty
+            else ["Reguler (100 Menit SKD / 90 Menit SKB)", "Disabilitas Sensorik Netra (130 Menit SKD / 120 Menit SKB)"]
+        )
+        formasi_labels = (
+            df_formasi["label_item"].tolist()
+            if not df_formasi.empty
+            else ["Formasi Umum (PG: TWK 65, TIU 80, TKP 166)"]
+        )
 
         default_waktu_idx = 0
         default_formasi_idx = 0
@@ -169,7 +184,7 @@ def render_cat_bkn_interface():
         if not df_sub.empty:
             fig = px.bar(
                 df_sub,
-                x="Tingkat Penguasaan (%)",
+                x="Penguasaan (%)",
                 y="Sub-Materi (KepmenPANRB 674/2026)",
                 color="Kategori",
                 orientation="h",
