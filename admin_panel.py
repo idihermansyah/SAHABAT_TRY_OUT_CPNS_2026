@@ -146,6 +146,33 @@ def render_inline_row_actions(df: pd.DataFrame, key_prefix: str, label_col: str,
                 st.warning(f"Data #{rid} ({row[label_col]}) berhasil dihapus.")
                 st.rerun()
     return edit_target_id
+
+
+def render_search_filter_bar(prefix: str, search_label: str, search_placeholder: str,
+                             f1_label: str, f1_options: list,
+                             f2_label: str, f2_options: list):
+    """Merender bilah pencarian real-time, filter multi-kriteria, dan tombol reset filter."""
+    c_s, c_f1, c_f2, c_rst = st.columns([3.0, 2.2, 2.2, 1.1])
+    q_val = c_s.text_input(search_label, key=f"{prefix}_q", placeholder=search_placeholder)
+    f1_val = c_f1.selectbox(f1_label, f1_options, key=f"{prefix}_f1")
+    f2_val = c_f2.selectbox(f2_label, f2_options, key=f"{prefix}_f2")
+    c_rst.markdown("<div style='height:1.72rem;'></div>", unsafe_allow_html=True)
+    if c_rst.button("🧹 Reset", key=f"{prefix}_rst", use_container_width=True):
+        st.session_state[f"{prefix}_q"] = ""
+        st.session_state[f"{prefix}_f1"] = f1_options[0]
+        st.session_state[f"{prefix}_f2"] = f2_options[0]
+        st.rerun()
+    return q_val.strip(), f1_val, f2_val
+
+
+def render_admin_operator_workspace(user_info: dict):
+    """Merender ruang kerja terpadu untuk Admin Utama & Operator."""
+    role = user_info.get("role", "Operator")
+    st.markdown(f"## 🛡️ Panel Kendali {role} — Sahabat Try Out CPNS 2026")
+    st.caption(f"Kontak Verifikasi Resmi: WA **{ADMIN_WA_CONTACT}** | {REKENING_PEMBAYARAN}")
+
+    tabs = [
+        "📊 Ringkasan Sistem",
         "👥 Verifikasi & Data Member",
         "📦 Pengaturan Paket Try Out",
         "📚 Bank Soal & Impor Excel",
