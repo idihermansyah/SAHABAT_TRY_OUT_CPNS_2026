@@ -13,7 +13,7 @@ from datetime import datetime
 import streamlit as st
 import plotly.express as px
 
-from database import get_connection, get_master_items, init_db
+from database import get_connection, init_db
 from cat_engine import draw_randomized_exam, evaluate_cat_exam
 
 
@@ -76,6 +76,7 @@ def render_cat_bkn_interface():
     init_db()
     user = st.session_state.get("current_user")
 
+    # Tampilan CAT BKN bersih tanpa kotak kontrol pengubah paket di layar ujian
     # Default saat dibuka dari Dashboard Utama: 1 Try Out 10 Soal SKD (10 Menit)
     if not st.session_state.get("cat_questions") and st.session_state.get("cat_result") is None:
         default_formasi = user.get("jenis_formasi", "Umum") if user else "Umum"
@@ -87,69 +88,6 @@ def render_cat_bkn_interface():
             difficulty_filter="SEMUA",
             formasi_label=default_formasi
         )
-
-    # Panel Pemilihan / Penggantian Paket Simulasi (Terintegrasi Data Induk Admin)
-    with st.expander("🎛️ Pilih / Ganti Paket Simulasi CAT BKN, Mode Waktu & Formasi (Acak Random)", expanded=False):
-        df_waktu = get_master_items("MODE_WAKTU_CAT")
-        df_formasi = get_master_items("JENIS_FORMASI")
-        waktu_labels = (
-            df_waktu["label_item"].tolist()
-            if not df_waktu.empty
-            else ["Reguler (100 Menit SKD / 90 Menit SKB)", "Disabilitas Sensorik Netra (130 Menit SKD / 120 Menit SKB)"]
-        )
-        formasi_labels = (
-            df_formasi["label_item"].tolist()
-            if not df_formasi.empty
-            else ["Formasi Umum (PG: TWK 65, TIU 80, TKP 166)"]
-        )
-
-        default_waktu_idx = 0
-        default_formasi_idx = 0
-        if user:
-            for idx, w in enumerate(waktu_labels):
-                if user.get("mode_waktu_cat", "") in w or w in user.get("mode_waktu_cat", ""):
-                    default_waktu_idx = idx
-                    break
-            for idx, f in enumerate(formasi_labels):
-                if user.get("jenis_formasi", "") in f or f in user.get("jenis_formasi", ""):
-                    default_formasi_idx = idx
-                    break
-
-        paket_list = [
-            "1 Try Out Kilat SKD (10 Soal • 10 Menit • Acak Random)",
-            "Member Premium SKD — Intermediate (110 Soal • 100 Menit)",
-            "Member Premium SKB — Intermediate (100 Soal • 90 Menit)",
-            "Member Premium SKB Dominan Hitungan — Intermediate (80 Soal • 90 Menit)",
-            "Member Gold VIP — SKD HOTS & FR (110 Soal • 100 Menit)",
-            "Member Gold VIP — SKB HOTS & FR (100 Soal • 90 Menit)"
-        ]
-        sc1, sc2, sc3 = st.columns([2, 1.5, 1.5])
-        paket_sim_opt = sc1.selectbox("Pilih Paket Try Out:", paket_list)
-        mode_waktu_opt = sc2.selectbox("Mode Waktu CAT (Diktum F.2 & G.3):", waktu_labels, index=default_waktu_idx)
-        formasi_opt = sc3.selectbox("Jenis Penetapan Formasi:", formasi_labels, index=default_formasi_idx)
-
-        if st.button("🚀 Mulai / Terapkan Paket Simulasi CAT BKN", type="primary"):
-            is_disab = "Disabilitas" in mode_waktu_opt or "130" in mode_waktu_opt or "120" in mode_waktu_opt
-            if "10 Soal" in paket_sim_opt:
-                j_ujian = "SKD"
-                n_soal = 10
-                dur_m = 10
-                diff_f = "SEMUA"
-            elif "SKB" in paket_sim_opt:
-                j_ujian = "SKB"
-                n_soal = 80 if "80 Soal" in paket_sim_opt else 100
-                dur_m = 120 if is_disab else 90
-                diff_f = "HOTS & FR (Tinggi / Field Report)" if "HOTS" in paket_sim_opt else "Intermediate (Menengah)"
-            else:
-                j_ujian = "SKD"
-                n_soal = 110
-                dur_m = 130 if is_disab else 100
-                diff_f = "HOTS & FR (Tinggi / Field Report)" if "HOTS" in paket_sim_opt else (
-                    "Intermediate (Menengah)" if "Intermediate" in paket_sim_opt else "Basic / Standard (Dasar)"
-                )
-
-            start_cat_session(paket_sim_opt, j_ujian, n_soal, dur_m, diff_f, formasi_opt)
-            st.rerun()
 
     # ==========================================================================
     # TAMPILAN HASIL & ANALISIS DIAGNOSTIK MENDALAM SETELAH SELESAI UJIAN

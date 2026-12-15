@@ -4,7 +4,8 @@ database.py
 Skema Database Relasional (Entity Relationship Design) SQLite dengan Mode WAL
 agar stabil, cepat, dan aman pada kondisi jaringan kurang stabil.
 - Memastikan init_db() berjalan otomatis & mendaftarkan Admin Utama secara permanen.
-- Registrasi member TANPA NIK dan TANPA input Nilai TPK.
+- Registrasi member TANPA NIK dan TANPA input Nilai TPK, terintegrasi penuh dengan
+  Pengaturan Paket Try Out & Data Induk Admin.
 - Fasilitas Lupa Password mengirim kode OTP ke email user dengan multi-relay handal.
 """
 
@@ -187,14 +188,11 @@ def init_db():
     cur.execute("SELECT COUNT(*) FROM master_settings")
     if cur.fetchone()[0] == 0:
         seed_master = [
-            # Grup 1: Pilih Paket Keanggotaan (Khusus Paket Berbayar)
             ("PAKET_KEANGGOTAAN", "PKG_PREM_SKD", "Member Premium SKD", "5 Try Out SKD (110 Soal • 100 Menit • Intermediate)", "Aktif", 1),
             ("PAKET_KEANGGOTAAN", "PKG_PREM_SKB", "Member Premium SKB", "5 Try Out SKB (100 Soal • 90 Menit • Intermediate)", "Aktif", 2),
             ("PAKET_KEANGGOTAAN", "PKG_GOLD_VIP", "Member Gold (SKD & SKB)", "10 Try Out SKD + 5 Try Out SKB (HOTS & FR)", "Aktif", 3),
-            # Grup 2: Mode Waktu CAT (Diktum F.2 & G.3)
             ("MODE_WAKTU_CAT", "WKT_REGULER", "Reguler (100 Menit SKD / 90 Menit SKB)", "100|90", "Aktif", 1),
             ("MODE_WAKTU_CAT", "WKT_DISABILITAS", "Disabilitas Sensorik Netra (130 Menit SKD / 120 Menit SKB)", "130|120", "Aktif", 2),
-            # Grup 3: Jenis Penetapan Formasi
             ("JENIS_FORMASI", "FRM_UMUM", "Formasi Umum (PG: TWK 65, TIU 80, TKP 166)", "Umum", "Aktif", 1),
             ("JENIS_FORMASI", "FRM_CUMLAUDE", "Lulusan Terbaik / Cumlaude & Diaspora (PG: TWK 65, TIU 85, TKP 166)", "Cumlaude / Diaspora", "Aktif", 2),
             ("JENIS_FORMASI", "FRM_DISAB_PAPUA", "Penyandang Disabilitas / Putra-Putri Papua (PG: TWK 60, TIU 60, TKP 166)", "Penyandang Disabilitas / Putra-Putri Papua", "Aktif", 3),
