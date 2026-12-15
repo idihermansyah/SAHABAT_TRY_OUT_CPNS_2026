@@ -29,12 +29,11 @@ def safe_migrate():
     conn = sqlite3.connect(DB_PATH)
     cur = conn.cursor()
 
-    # Pastikan seluruh kolom tambahan ada tanpa menghapus data lama
     cur.execute("PRAGMA table_info(users)")
     existing_user_cols = {row[1] for row in cur.fetchall()}
     add_user_cols = {
         "mode_waktu_cat": "TEXT DEFAULT 'Reguler (100 Menit SKD / 90 Menit SKB)'",
-        "jenis_formasi": "TEXT DEFAULT 'Umum'",
+        "jenis_formasi": "TEXT DEFAULT 'Formasi Umum (PG: TWK 65, TIU 80, TKP 166)'",
         "reset_otp": "TEXT DEFAULT ''",
         "reset_otp_exp": "TEXT DEFAULT ''",
     }
@@ -46,7 +45,6 @@ def safe_migrate():
     conn.commit()
     conn.close()
 
-    # Panggil init_db() jika tersedia di direktori yang sama untuk memastikan tabel master lengkap
     try:
         from database import init_db
         init_db()
