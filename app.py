@@ -133,47 +133,199 @@ nav = st.session_state.active_nav
 
 # 1. UI DASHBOARD & PORTAL UMUM
 if nav == "1. UI Dashboard & Portal Umum":
+    # Glass Topbar Brand Header
     st.markdown(f"""
-    <div class="hero-navy">
-        <span class="badge-gold">STANDAR RESMI PENGADAAN PNS TA 2026</span>
-        <h1>{APP_NAME} — Multi-Role Platform</h1>
-        <p>{APP_SUBTITLE}. Sistem CAT Acak Random dengan Analisis Diagnostik Kompetensi Akurat.</p>
+    <div class="glass-topbar">
+        <div style="display:flex; align-items:center; gap:12px;">
+            <div style="width:42px; height:42px; border-radius:12px; background:#0A192F; color:#FBBF24; display:flex; align-items:center; justify-content:center; font-size:20px; font-weight:800; box-shadow:0 4px 10px rgba(10,25,47,0.2);">🏆</div>
+            <div>
+                <div class="font-display" style="font-size:1.18rem; color:#0A192F; line-height:1.1;">Sahabat<span style="color:#4F46E5;">CPNS</span></div>
+                <div style="font-size:11px; font-weight:600; color:#64748B;">Try Out CAT Berstandar BKN • TA 2026</div>
+            </div>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <span class="badge-indigo">✨ KepmenPANRB No. 674 Tahun 2026</span>
+            <span class="badge-emerald">● Sistem CAT Aktif</span>
+        </div>
     </div>
     """, unsafe_allow_html=True)
 
-    c_cta1, c_cta2 = st.columns(2)
-    with c_cta1:
-        if st.button("⚡ Coba Langsung 1 Try Out (10 Soal SKD • 10 Menit)", type="primary", use_container_width=True):
-            _go_to_exam("Simulasi Kilat Dashboard — 1 Try Out SKD (10 Soal • 10 Menit)", "SKD", 10, 10, "SEMUA")
-    with c_cta2:
-        if st.button("🔐 Login / Registrasi Paket Member", use_container_width=True):
-            st.session_state.active_nav = "2. UI Login & Registrasi Member"
-            st.rerun()
+    # Hero Split Layout (Kiri: Headline & Trust Metrics, Kanan: Preview Kartu Hasil SKD)
+    hero_col1, hero_col2 = st.columns([1.35, 1], gap="large")
+    with hero_col1:
+        st.markdown("""
+        <div class="hero-split-wrap">
+            <span class="badge-indigo">✨ Sesuai KepmenPANRB No. 674 Tahun 2026</span>
+            <h1 class="font-display" style="font-size:2.05rem; color:#0A192F; line-height:1.18; margin:12px 0;">
+                Wujudkan Impian Jadi <span class="hero-gradient-text">ASN Berkualitas</span> Bersama Sahabat CPNS
+            </h1>
+            <p style="color:#475569; font-size:0.95rem; line-height:1.65; margin-bottom:16px;">
+                Simulasi CAT 110 Soal SKD (termasuk materi terbaru <strong>TWK Bahasa Indonesia</strong> &amp; <strong>TIU Penalaran Induktif</strong>) serta SKB 80/100 soal berstandar BKN Tahun Anggaran 2026 dengan pengacakan soal otomatis.
+            </p>
+            <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:12px; padding-top:14px; border-top:1px solid #E2E8F0;">
+                <div>
+                    <div class="font-display" style="font-size:1.35rem; color:#0A192F;">145.000+</div>
+                    <div style="font-size:11px; color:#64748B; font-weight:500;">Pejuang NIP Aktif</div>
+                </div>
+                <div>
+                    <div class="font-display" style="font-size:1.35rem; color:#4F46E5;">89,4%</div>
+                    <div style="font-size:11px; color:#64748B; font-weight:500;">Lulus Passing Grade</div>
+                </div>
+                <div>
+                    <div class="font-display" style="font-size:1.35rem; color:#F59E0B;">4.9/5.0</div>
+                    <div style="font-size:11px; color:#64748B; font-weight:500;">Rating Kepuasan</div>
+                </div>
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
 
-    st.subheader("📋 Matriks Materi & Pembobotan Resmi KepmenPANRB Nomor 674 Tahun 2026")
+        c_cta1, c_cta2 = st.columns(2)
+        with c_cta1:
+            if st.button("▶️ Coba 1 Try Out (10 Soal SKD)", type="primary", use_container_width=True):
+                _go_to_exam("Simulasi Kilat Dashboard — 1 Try Out SKD (10 Soal • 10 Menit)", "SKD", 10, 10, "SEMUA")
+        with c_cta2:
+            if st.button("🔐 Masuk / Daftar Paket Member", use_container_width=True):
+                st.session_state.active_nav = "2. UI Login & Registrasi Member"
+                st.rerun()
+
+    with hero_col2:
+        st.markdown("""
+        <div class="pro-card" style="padding:24px; border-radius:24px; box-shadow:0 16px 35px -8px rgba(15,23,42,0.1);">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; padding-bottom:14px; border-bottom:1px solid #F1F5F9;">
+                <div>
+                    <span class="badge-emerald">LULUS PASSING GRADE</span>
+                    <h4 style="margin:8px 0 0 0; color:#0A192F; font-size:1rem;">Hasil Try Out Nasional #14</h4>
+                </div>
+                <div style="text-align:right;">
+                    <span style="font-size:11px; color:#94A3B8;">Total Skor SKD</span>
+                    <div class="font-display" style="font-size:1.65rem; color:#4F46E5; line-height:1.1;">438</div>
+                </div>
+            </div>
+            <div style="margin:16px 0;">
+                <div style="display:flex; justify-content:space-between; font-size:12px; font-weight:600;">
+                    <span>TWK (Ambang Batas: 65)</span>
+                    <span style="color:#059669;">115 / 150</span>
+                </div>
+                <div class="pg-track"><div class="pg-fill-emerald" style="width:76%;"></div></div>
+
+                <div style="display:flex; justify-content:space-between; font-size:12px; font-weight:600;">
+                    <span>TIU (Ambang Batas: 80)</span>
+                    <span style="color:#4F46E5;">135 / 175</span>
+                </div>
+                <div class="pg-track"><div class="pg-fill-indigo" style="width:77%;"></div></div>
+
+                <div style="display:flex; justify-content:space-between; font-size:12px; font-weight:600;">
+                    <span>TKP (Ambang Batas: 166)</span>
+                    <span style="color:#D97706;">188 / 225</span>
+                </div>
+                <div class="pg-track"><div class="pg-fill-gold" style="width:83%;"></div></div>
+            </div>
+            <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:14px; padding:12px 14px; display:flex; align-items:center; justify-content:space-between;">
+                <div style="display:flex; align-items:center; gap:10px;">
+                    <div style="width:34px; height:34px; border-radius:10px; background:#FEF3C7; color:#D97706; display:flex; align-items:center; justify-content:center; font-weight:800;">🏅</div>
+                    <div>
+                        <div style="font-size:12px; font-weight:700; color:#0A192F;">Peringkat Nasional</div>
+                        <div style="font-size:11px; color:#64748B;">Top 2% dari 24.810 Peserta</div>
+                    </div>
+                </div>
+                <span class="font-display" style="font-size:0.95rem; color:#0A192F;">#412</span>
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
+
+    st.subheader("📋 Struktur Materi & Pembobotan Resmi KepmenPANRB Nomor 674 Tahun 2026")
     k1, k2, k3 = st.columns(3)
     with k1:
         st.markdown("""
         <div class="pro-card">
-            <span class="badge-teal">TWK • 30 SOAL (MAKS 150)</span>
-            <h4>Tes Wawasan Kebangsaan</h4>
-            <p style="font-size:13px; color:#475569;">Nasionalisme, Integritas, Bela Negara, Empat Konsensus Kebangsaan, dan <strong>Bahasa Indonesia</strong>. Benar = 5, Salah/Kosong = 0.</p>
+            <span class="badge-emerald">TWK • 30 SOAL (MAKS 150)</span>
+            <h4 style="margin-top:8px;">Tes Wawasan Kebangsaan</h4>
+            <p style="font-size:13px; color:#475569;">Nasionalisme, Integritas, Bela Negara, Empat Konsensus Kebangsaan, dan <strong>Bahasa Indonesia</strong>. (Benar +5, Salah/Kosong 0).</p>
         </div>
         """, unsafe_allow_html=True)
     with k2:
         st.markdown("""
         <div class="pro-card">
             <span class="badge-indigo">TIU • 35 SOAL (MAKS 175)</span>
-            <h4>Tes Intelegensia Umum</h4>
-            <p style="font-size:13px; color:#475569;">Verbal (Silogisme, <strong>Penalaran Induktif</strong>, Analitis), Numerik (Berhitung, Deret, Perbandingan, Cerita), Figural. Benar = 5.</p>
+            <h4 style="margin-top:8px;">Tes Intelegensia Umum</h4>
+            <p style="font-size:13px; color:#475569;">Verbal (Silogisme, <strong>Penalaran Induktif</strong>, Analitis), Numerik (Berhitung, Deret, Perbandingan Kuantitatif, Cerita), &amp; Figural.</p>
         </div>
         """, unsafe_allow_html=True)
     with k3:
         st.markdown("""
         <div class="pro-card">
             <span class="badge-gold">TKP • 45 SOAL (MAKS 225)</span>
-            <h4>Tes Karakteristik Pribadi</h4>
-            <p style="font-size:13px; color:#475569;">Pelayanan Publik, Jejaring Kerja, Sosial Budaya, TIK, Profesionalisme, & <strong>Anti Radikalisme</strong>. Skala 1–5, Kosong = 0.</p>
+            <h4 style="margin-top:8px;">Tes Karakteristik Pribadi</h4>
+            <p style="font-size:13px; color:#475569;">Pelayanan Publik, Jejaring Kerja, Sosial Budaya, TIK, Profesionalisme, &amp; <strong>Anti Radikalisme</strong>. (Skala 1–5, Tidak Menjawab 0).</p>
+        </div>
+        """, unsafe_allow_html=True)
+
+    st.subheader("📦 Katalog Paket Try Out CPNS 2026 Resmi (Terintegrasi Data Induk Admin)")
+    conn = get_connection()
+    df_paket_portal = pd.read_sql_query(
+        "SELECT kode_paket, nama_paket, kategori_ujian, role_akses, difficulty_level, jumlah_soal, durasi_menit, jumlah_simulasi, harga_rp, deskripsi FROM paket_tryout WHERE status_aktif='Aktif' ORDER BY id ASC",
+        conn
+    )
+    conn.close()
+
+    if not df_paket_portal.empty:
+        cols_pk = st.columns(3)
+        for idx_p, pk_row in df_paket_portal.iterrows():
+            with cols_pk[idx_p % 3]:
+                harga_txt = "GRATIS (Uji Coba)" if int(pk_row["harga_rp"]) == 0 else f"Rp {int(pk_row['harga_rp']):,}".replace(",", ".")
+                is_gold = "Gold" in pk_row["role_akses"]
+                card_cls = "gold-vip-card" if is_gold else "pro-card"
+                badge_cls = "badge-gold" if is_gold else ("badge-teal" if pk_row["kategori_ujian"] == "SKB" else "badge-indigo")
+                price_color = "#FBBF24" if is_gold else ("#0D9488" if pk_row["kategori_ujian"] == "SKB" else "#4F46E5")
+                st.markdown(f"""
+                <div class="{card_cls}">
+                    <span class="{badge_cls}">{pk_row['role_akses']} • {pk_row['kategori_ujian']}</span>
+                    <h4 style="margin-top:10px; margin-bottom:4px;">{pk_row['nama_paket']}</h4>
+                    <div class="font-display" style="font-size:1.4rem; color:{price_color}; margin-bottom:8px;">{harga_txt}</div>
+                    <p style="font-size:12.5px; line-height:1.55; margin-bottom:4px;">
+                        • <strong>{pk_row['jumlah_simulasi']} Paket Simulasi</strong> ({pk_row['jumlah_soal']} Soal • {pk_row['durasi_menit']} Menit)<br>
+                        • Tingkat Soal: <strong>{pk_row['difficulty_level']}</strong><br>
+                        • {pk_row['deskripsi']}
+                    </p>
+                </div>
+                """, unsafe_allow_html=True)
+                if int(pk_row["harga_rp"]) == 0:
+                    if st.button(f"▶️ Mulai {pk_row['kode_paket']}", key=f"portal_pk_{pk_row['kode_paket']}", use_container_width=True):
+                        _go_to_exam(pk_row["nama_paket"], pk_row["kategori_ujian"], int(pk_row["jumlah_soal"]), int(pk_row["durasi_menit"]), "SEMUA")
+                else:
+                    if st.button(f"📝 Daftar {pk_row['role_akses']}", key=f"portal_reg_{pk_row['kode_paket']}", type="primary" if is_gold else "secondary", use_container_width=True):
+                        st.session_state.active_nav = "2. UI Login & Registrasi Member"
+                        st.rerun()
+
+        st.info(
+            f"💳 **Informasi Aktivasi Paket Berbayar:** Pembayaran melalui **{REKENING_PEMBAYARAN}** • "
+            f"Konfirmasi verifikasi admin ke **{DEFAULT_ADMIN_EMAIL} / WA {ADMIN_WA_CONTACT}**."
+        )
+
+    st.subheader("🎯 Kalibrasi Kognitif Bank Soal (3 Tingkatan Kesulitan)")
+    d1, d2, d3 = st.columns(3)
+    with d1:
+        st.markdown("""
+        <div class="pro-card" style="border-left:4px solid #10B981;">
+            <span class="badge-emerald">BASIC / STANDARD</span>
+            <h4 style="margin-top:8px;">Dasar / Mudah</h4>
+            <p style="font-size:12.5px; color:#475569;">Menguji fakta fundamental, definisi langsung, aritmatika sederhana, dan pilihan situasional lugas untuk melatih kecepatan timer CAT 100 menit / 110 soal.</p>
+        </div>
+        """, unsafe_allow_html=True)
+    with d2:
+        st.markdown("""
+        <div class="pro-card" style="border-left:4px solid #F59E0B;">
+            <span class="badge-gold">INTERMEDIATE</span>
+            <h4 style="margin-top:8px;">Menengah / Sedang</h4>
+            <p style="font-size:12.5px; color:#475569;">Menggabungkan 2–3 konsep sekaligus, penalaran logika atau pola figural multi-langkah, serta perbedaan halus antar-opsi TKP (skala skor 1–5).</p>
+        </div>
+        """, unsafe_allow_html=True)
+    with d3:
+        st.markdown("""
+        <div class="pro-card" style="border-left:4px solid #E11D48;">
+            <span class="badge-indigo">HOTS &amp; FR</span>
+            <h4 style="margin-top:8px;">Tinggi / Field Report</h4>
+            <p style="font-size:12.5px; color:#475569;">Higher-Order Thinking Skills &amp; soal gaya <em>Field Report</em> (FR) ujian terkini yang menuntut analisis mendalam, sintesis multi-aturan, dan ketelitian tinggi.</p>
         </div>
         """, unsafe_allow_html=True)
 
