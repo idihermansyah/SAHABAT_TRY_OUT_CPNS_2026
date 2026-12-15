@@ -185,10 +185,74 @@ def inject_enterprise_css():
     .cat-question-box {
         background: #FFFFFF;
         border: 1px solid #CBD5E1;
+        border-top: 4px solid #0A192F;
         border-left: 5px solid #4F46E5;
-        border-radius: 14px;
+        border-radius: 12px;
         padding: 1.5rem;
-        box-shadow: 0 6px 20px rgba(10, 25, 47, 0.05);
+        box-shadow: 0 6px 20px rgba(10, 25, 47, 0.06);
+        margin-bottom: 1rem;
+    }
+    .bkn-header-bar {
+        background: linear-gradient(90deg, #0A192F 0%, #172A46 100%);
+        color: #FFFFFF;
+        border-radius: 12px;
+        padding: 0.95rem 1.35rem;
+        border-bottom: 4px solid #F59E0B;
+        margin-bottom: 0.85rem;
+        box-shadow: 0 8px 20px rgba(10, 25, 47, 0.18);
+    }
+    .bkn-subbar {
+        background: #FFFFFF;
+        border: 1px solid #CBD5E1;
+        border-radius: 10px;
+        padding: 0.65rem 1rem;
+        margin-bottom: 0.85rem;
+        display: flex;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        font-size: 0.84rem;
+    }
+    .bkn-stat-box {
+        background: #FFFFFF;
+        border: 1px solid #CBD5E1;
+        border-radius: 10px;
+        padding: 0.5rem 0.65rem;
+        text-align: center;
+        box-shadow: 0 2px 6px rgba(10, 25, 47, 0.04);
+    }
+    .bkn-stat-title {
+        font-size: 0.70rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        color: #475569;
+    }
+    .bkn-stat-num {
+        font-family: 'Plus Jakarta Sans', sans-serif;
+        font-size: 1.25rem;
+        font-weight: 800;
+        color: #0A192F;
+    }
+    .cat-timer-box {
+        background: #0A192F;
+        color: #F59E0B;
+        font-family: 'Plus Jakarta Sans', sans-serif;
+        font-weight: 800;
+        font-size: 1.32rem;
+        padding: 0.55rem 0.85rem;
+        border-radius: 10px;
+        text-align: center;
+        border: 2px solid #F59E0B;
+        letter-spacing: 0.04em;
+    }
+    .bkn-briefing-card {
+        background: #FFFFFF;
+        border: 1px solid #CBD5E1;
+        border-top: 5px solid #0A192F;
+        border-radius: 14px;
+        padding: 1.6rem 1.8rem;
+        box-shadow: 0 10px 25px rgba(10, 25, 47, 0.08);
         margin-bottom: 1rem;
     }
     .bkn-header-bar {

@@ -16,10 +16,8 @@ import streamlit as st
 
 from config_regulasi import PASSING_GRADE_SKD, REKOMENDASI_MATERI
 from database import fetch_exam_questions, save_exam_result
-
-
-def start_cat_session(paket_info: dict, user_info: dict):
-    """Menginisialisasi state ujian CAT baru ke dalam st.session_state."""
+def start_cat_session(paket_info: dict, user_info: dict, skip_briefing: bool = False):
+    """Menginisialisasi state ujian CAT baru dengan layar pengarahan pra-ujian ala BKN."""
     jenis_ujian = paket_info["kategori_ujian"]
     total_soal = int(paket_info["jumlah_soal"])
     durasi_menit = int(paket_info["durasi_menit"])
@@ -36,8 +34,10 @@ def start_cat_session(paket_info: dict, user_info: dict):
     )
 
     st.session_state["cat_active"] = True
+    st.session_state["cat_briefing"] = (not skip_briefing)
     st.session_state["cat_finished"] = False
     st.session_state["cat_paket"] = paket_info
+    st.session_state["cat_durasi_menit_final"] = durasi_menit
     st.session_state["cat_questions"] = questions
     st.session_state["cat_answers"] = {}      # {idx: 'A'/'B'/'C'/'D'/'E'}
     st.session_state["cat_ragu"] = set()      # set of idx
@@ -171,7 +171,7 @@ def evaluate_and_finish_cat(user_info: dict):
 
 
 def render_cat_workspace(user_info: dict):
-    """Merender layar ujian CAT aktif atau layar analisis hasil ujian."""
+    """Merender layar ujian CAT aktif (Briefing BKN + Layar Ujian CAT BKN) atau hasil ujian."""
     if st.session_state.get("cat_finished") and st.session_state.get("cat_result_summary"):
         render_post_exam_analysis(st.session_state["cat_result_summary"])
         return
@@ -181,10 +181,59 @@ def render_cat_workspace(user_info: dict):
         st.warning("Bank soal untuk paket ini sedang disiapkan. Silakan pilih paket lain.")
         if st.button("Kembali ke Daftar Paket"):
             st.session_state["cat_active"] = False
+            st.session_state["cat_briefing"] = False
             st.rerun()
         return
 
     paket = st.session_state["cat_paket"]
+    durasi_menit_final = st.session_state.get("cat_durasi_menit_final", int(paket.get("durasi_menit", 10)))
+
+    # ==========================================================================
+    # TAHAP PRA-UJIAN: KARTU PESERTA & TATA TERTIB CAT BKN (SEBELUM TIMER JALAN)
+    # ==========================================================================
+    if st.session_state.get("cat_briefing", False):
+        no_peserta_sim = f"26-BKN-{abs(hash(user_info.get('email', 'tamu'))) % 1000000:06d}"
+        st.markdown(f"""
+        <div class="bkn-header-bar">
+            <div style="font-size:0.75rem; letter-spacing:0.06em; color:#FCD34D; font-weight:700; text-transform:uppercase;">
+                🏛️ BADAN KEPEGAWAIAN NEGARA • SIMULASI COMPUTER ASSISTED TEST (CAT) 2026
+            </div>
+            <div style="font-family:'Plus Jakarta Sans',sans-serif; font-size:1.35rem; font-weight:800; color:#FFFFFF; margin-top:0.2rem;">
+                VERIFIKASI DATA PESERTA & PERSIAPAN UJIAN CAT
+            </div>
+        </div>
+        <div class="bkn-briefing-card">
+            <h4 style="margin-top:0; color:#0A192F;">🪪 Kartu Identitas Sesi Ujian CAT</h4>
+            <table style="width:100%; border-collapse:collapse; font-size:0.92rem; margin-bottom:1rem;">
+                <tr style="border-bottom:1px solid #E2E8F0;"><td style="padding:0.45rem 0; color:#475569; width:32%;">Nomor Peserta Simulasi</td><td style="font-weight:700;">{no_peserta_sim}</td></tr>
+                <tr style="border-bottom:1px solid #E2E8F0;"><td style="padding:0.45rem 0; color:#475569;">Nama Lengkap Peserta</td><td style="font-weight:700;">{user_info.get('nama_lengkap', 'Peserta Simulasi')}</td></tr>
+                <tr style="border-bottom:1px solid #E2E8F0;"><td style="padding:0.45rem 0; color:#475569;">Jenis Formasi Seleksi</td><td style="font-weight:700;">{user_info.get('jenis_formasi', 'Formasi Umum')}</td></tr>
+                <tr style="border-bottom:1px solid #E2E8F0;"><td style="padding:0.45rem 0; color:#475569;">Paket Ujian CAT</td><td style="font-weight:700; color:#4F46E5;">{paket['nama_paket']}</td></tr>
+                <tr style="border-bottom:1px solid #E2E8F0;"><td style="padding:0.45rem 0; color:#475569;">Tingkat Kesulitan</td><td style="font-weight:700;">{paket['difficulty_level']}</td></tr>
+                <tr><td style="padding:0.45rem 0; color:#475569;">Jumlah Soal & Batas Waktu</td><td style="font-weight:700; color:#0D9488;">{len(questions)} Butir Soal • {durasi_menit_final} Menit</td></tr>
+            </table>
+            <div style="background:#FFFBEB; border:1px solid #FDE68A; border-left:4px solid #F59E0B; border-radius:10px; padding:0.85rem 1rem; font-size:0.86rem; color:#78350F;">
+                <b>📌 Petunjuk Pengerjaan Layar CAT BKN:</b><br>
+                1. Klik <b>💾 Simpan dan Lanjutkan</b> untuk mengunci jawaban pada nomor aktif dan otomatis berpindah ke nomor berikutnya.<br>
+                2. Klik <b>⏭️ Lewatkan Soal Ini</b> apabila ingin melewati soal tanpa menyimpan jawaban.<br>
+                3. Gunakan matriks kotak nomor di sebelah kanan (<b>🟩 Dijawab</b>, <b>🟨 Ragu-Ragu</b>, <b>🟥 Belum Dijawab</b>) untuk berpindah cepat antar soal.<br>
+                4. Waktu mundur berjalan otomatis segera setelah Anda menekan tombol <b>Mulai Ujian</b> di bawah ini.
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
+
+        cb1, cb2 = st.columns([3, 1.2])
+        if cb1.button("▶️ Mulai Ujian CAT BKN Sekarang", type="primary", use_container_width=True):
+            st.session_state["cat_briefing"] = False
+            st.session_state["cat_start_ts"] = time.time()
+            st.session_state["cat_duration_sec"] = durasi_menit_final * 60
+            st.rerun()
+        if cb2.button("⬅️ Batal & Kembali", use_container_width=True):
+            st.session_state["cat_active"] = False
+            st.session_state["cat_briefing"] = False
+            st.rerun()
+        return
+
     elapsed = int(time.time() - st.session_state["cat_start_ts"])
     remaining = max(0, st.session_state["cat_duration_sec"] - elapsed)
 
@@ -204,38 +253,45 @@ def render_cat_workspace(user_info: dict):
     dijawab_cnt = len(st.session_state["cat_answers"])
     belum_cnt = len(questions) - dijawab_cnt
     ragu_cnt = len(st.session_state["cat_ragu"])
+    no_peserta_sim = f"26-BKN-{abs(hash(user_info.get('email', 'tamu'))) % 1000000:06d}"
 
-    # Header Resmi Layar CAT BKN (Identitas Ujian + 4 Panel Statistik + Selesai Ujian)
+    # Header Resmi Layar CAT BKN (Identitas Ujian + Bilah Peserta + 5 Panel Statistik)
     st.markdown(f"""
     <div class="bkn-header-bar">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
             <div>
-                <div style="font-size:0.75rem; letter-spacing:0.06em; color:#FCD34D; font-weight:700; text-transform:uppercase;">
-                    🏛️ COMPUTER ASSISTED TEST (CAT) • STANDAR SIMULASI BKN 2026
+                <div style="font-size:0.74rem; letter-spacing:0.06em; color:#FCD34D; font-weight:700; text-transform:uppercase;">
+                    🏛️ COMPUTER ASSISTED TEST (CAT) • STANDAR RESMI BKN 2026
                 </div>
-                <div style="font-family:'Plus Jakarta Sans',sans-serif; font-size:1.25rem; font-weight:800; color:#FFFFFF;">
+                <div style="font-family:'Plus Jakarta Sans',sans-serif; font-size:1.22rem; font-weight:800; color:#FFFFFF;">
                     {paket['nama_paket']}
                 </div>
-                <div style="font-size:0.82rem; color:#CBD5E1;">
-                    Peserta: <b>{user_info.get('nama_lengkap', 'Peserta Simulasi')}</b> &nbsp;|&nbsp;
-                    Formasi: <b>{user_info.get('jenis_formasi', 'Formasi Umum')}</b> &nbsp;|&nbsp;
-                    Level: <b>{paket['difficulty_level']}</b>
-                </div>
+            </div>
+            <div style="text-align:right; font-size:0.80rem; color:#E2E8F0;">
+                No. Peserta: <b>{no_peserta_sim}</b><br>
+                Level: <b>{paket['difficulty_level']}</b>
             </div>
         </div>
     </div>
+    <div class="bkn-subbar">
+        <div>👤 Peserta: <b>{user_info.get('nama_lengkap', 'Peserta Simulasi')}</b></div>
+        <div>🎯 Formasi: <b>{user_info.get('jenis_formasi', 'Formasi Umum')}</b></div>
+        <div>⏱️ Alokasi Waktu: <b>{durasi_menit_final} Menit</b></div>
+    </div>
     """, unsafe_allow_html=True)
 
-    s1, s2, s3, s4, s5 = st.columns([1.4, 1.4, 1.4, 1.8, 2.0])
+    s1, s2, s3, s4, s5, s6 = st.columns([1.25, 1.25, 1.25, 1.25, 1.75, 1.85])
     with s1:
-        st.markdown(f"<div class='bkn-stat-box'><div class='bkn-stat-title'>Jumlah Soal</div><div class='bkn-stat-num'>{len(questions)}</div></div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='bkn-stat-box'><div class='bkn-stat-title'>Batas Waktu</div><div class='bkn-stat-num'>{durasi_menit_final}m</div></div>", unsafe_allow_html=True)
     with s2:
-        st.markdown(f"<div class='bkn-stat-box' style='border-bottom:3px solid #0D9488;'><div class='bkn-stat-title'>Soal Dijawab</div><div class='bkn-stat-num' style='color:#0D9488;'>{dijawab_cnt}</div></div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='bkn-stat-box'><div class='bkn-stat-title'>Jumlah Soal</div><div class='bkn-stat-num'>{len(questions)}</div></div>", unsafe_allow_html=True)
     with s3:
-        st.markdown(f"<div class='bkn-stat-box' style='border-bottom:3px solid #EF4444;'><div class='bkn-stat-title'>Belum Dijawab</div><div class='bkn-stat-num' style='color:#DC2626;'>{belum_cnt}</div></div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='bkn-stat-box' style='border-bottom:3px solid #0D9488;'><div class='bkn-stat-title'>Soal Dijawab</div><div class='bkn-stat-num' style='color:#0D9488;'>{dijawab_cnt}</div></div>", unsafe_allow_html=True)
     with s4:
-        st.markdown(f"<div class='cat-timer-box'>⏱️ {timer_str}</div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='bkn-stat-box' style='border-bottom:3px solid #EF4444;'><div class='bkn-stat-title'>Belum Dijawab</div><div class='bkn-stat-num' style='color:#DC2626;'>{belum_cnt}</div></div>", unsafe_allow_html=True)
     with s5:
+        st.markdown(f"<div class='cat-timer-box'>⏱️ {timer_str}</div>", unsafe_allow_html=True)
+    with s6:
         if st.button("🏁 Selesai Ujian", type="primary", use_container_width=True):
             evaluate_and_finish_cat(user_info)
             st.rerun()
