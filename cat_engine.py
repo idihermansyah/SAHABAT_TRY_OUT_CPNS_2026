@@ -201,30 +201,57 @@ def render_cat_workspace(user_info: dict):
     st.session_state["cat_current_idx"] = idx
     q = questions[idx]
 
-    # Header Sesi Ujian CAT
-    c_head1, c_head2, c_head3 = st.columns([5, 2, 2])
-    with c_head1:
-        st.markdown(f"### 🖥️ {paket['nama_paket']}")
-        st.caption(f"Peserta: **{user_info.get('nama_lengkap', 'Tamu')}** | Tingkat: **{paket['difficulty_level']}**")
-    with c_head2:
-        st.markdown(f"<div class='cat-timer-box'>⏱️ Sisa Waktu<br>{timer_str}</div>", unsafe_allow_html=True)
-    with c_head3:
-        if st.button("🏁 Selesai & Kumpulkan", type="primary", use_container_width=True):
+    dijawab_cnt = len(st.session_state["cat_answers"])
+    belum_cnt = len(questions) - dijawab_cnt
+    ragu_cnt = len(st.session_state["cat_ragu"])
+
+    # Header Resmi Layar CAT BKN (Identitas Ujian + 4 Panel Statistik + Selesai Ujian)
+    st.markdown(f"""
+    <div class="bkn-header-bar">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+            <div>
+                <div style="font-size:0.75rem; letter-spacing:0.06em; color:#FCD34D; font-weight:700; text-transform:uppercase;">
+                    🏛️ COMPUTER ASSISTED TEST (CAT) • STANDAR SIMULASI BKN 2026
+                </div>
+                <div style="font-family:'Plus Jakarta Sans',sans-serif; font-size:1.25rem; font-weight:800; color:#FFFFFF;">
+                    {paket['nama_paket']}
+                </div>
+                <div style="font-size:0.82rem; color:#CBD5E1;">
+                    Peserta: <b>{user_info.get('nama_lengkap', 'Peserta Simulasi')}</b> &nbsp;|&nbsp;
+                    Formasi: <b>{user_info.get('jenis_formasi', 'Formasi Umum')}</b> &nbsp;|&nbsp;
+                    Level: <b>{paket['difficulty_level']}</b>
+                </div>
+            </div>
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
+
+    s1, s2, s3, s4, s5 = st.columns([1.4, 1.4, 1.4, 1.8, 2.0])
+    with s1:
+        st.markdown(f"<div class='bkn-stat-box'><div class='bkn-stat-title'>Jumlah Soal</div><div class='bkn-stat-num'>{len(questions)}</div></div>", unsafe_allow_html=True)
+    with s2:
+        st.markdown(f"<div class='bkn-stat-box' style='border-bottom:3px solid #0D9488;'><div class='bkn-stat-title'>Soal Dijawab</div><div class='bkn-stat-num' style='color:#0D9488;'>{dijawab_cnt}</div></div>", unsafe_allow_html=True)
+    with s3:
+        st.markdown(f"<div class='bkn-stat-box' style='border-bottom:3px solid #EF4444;'><div class='bkn-stat-title'>Belum Dijawab</div><div class='bkn-stat-num' style='color:#DC2626;'>{belum_cnt}</div></div>", unsafe_allow_html=True)
+    with s4:
+        st.markdown(f"<div class='cat-timer-box'>⏱️ {timer_str}</div>", unsafe_allow_html=True)
+    with s5:
+        if st.button("🏁 Selesai Ujian", type="primary", use_container_width=True):
             evaluate_and_finish_cat(user_info)
             st.rerun()
 
-    st.markdown("---")
+    st.markdown("<div style='height:0.5rem;'></div>", unsafe_allow_html=True)
 
-    col_main, col_nav = st.columns([7, 3], gap="large")
+    col_main, col_nav = st.columns([7.2, 2.8], gap="large")
 
     with col_main:
         st.markdown(f"""
         <div class="cat-question-box">
-            <div style="display:flex; justify-content:space-between; margin-bottom:0.6rem;">
-                <span class="pill-tag pill-indigo">Soal No. {idx + 1} dari {len(questions)}</span>
-                <span class="pill-tag pill-teal">{q['kategori']} • {q['sub_materi']}</span>
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.4rem; margin-bottom:0.75rem; padding-bottom:0.55rem; border-bottom:1px solid #E2E8F0;">
+                <span class="pill-tag pill-navy">SOAL NO. {idx + 1} / {len(questions)}</span>
+                <span class="pill-tag pill-indigo">{q['kategori']} • {q['sub_materi']}</span>
             </div>
-            <div style="font-size:1.05rem; line-height:1.65; color:#0A192F; font-weight:500;">
+            <div style="font-size:1.06rem; line-height:1.7; color:#0A192F; font-weight:500;">
                 {q['pertanyaan']}
             </div>
         </div>
@@ -242,7 +269,7 @@ def render_cat_workspace(user_info: dict):
         default_radio_idx = opsi_keys.index(current_ans) if current_ans in opsi_keys else None
 
         chosen = st.radio(
-            "Pilih Jawaban Terbaik Anda:",
+            "Pilih Jawaban Anda:",
             options=opsi_keys,
             format_func=lambda k: opsi_map[k],
             index=default_radio_idx,
@@ -252,38 +279,39 @@ def render_cat_workspace(user_info: dict):
         if chosen:
             st.session_state["cat_answers"][idx] = chosen
 
-        # Tombol Navigasi Bawah Soal
-        b1, b2, b3, b4 = st.columns(4)
+        # Tombol Aksi Resmi CAT BKN: Simpan dan Lanjutkan + Lewatkan Soal Ini
+        b1, b2, b3, b4 = st.columns([2.4, 2.0, 1.5, 1.5])
         with b1:
-            if st.button("⬅️ Sebelumnya", disabled=(idx == 0), use_container_width=True):
-                st.session_state["cat_current_idx"] = idx - 1
+            if st.button("💾 Simpan dan Lanjutkan", type="primary", use_container_width=True):
+                if chosen:
+                    st.session_state["cat_answers"][idx] = chosen
+                if idx < len(questions) - 1:
+                    st.session_state["cat_current_idx"] = idx + 1
                 st.rerun()
         with b2:
+            if st.button("⏭️ Lewatkan Soal Ini", use_container_width=True):
+                if idx < len(questions) - 1:
+                    st.session_state["cat_current_idx"] = idx + 1
+                st.rerun()
+        with b3:
             is_ragu = idx in st.session_state["cat_ragu"]
-            ragu_label = "✅ Hapus Ragu" if is_ragu else "🟨 Ragu-Ragu"
+            ragu_label = "✅ Batal Ragu" if is_ragu else "🟨 Ragu"
             if st.button(ragu_label, use_container_width=True):
                 if is_ragu:
                     st.session_state["cat_ragu"].remove(idx)
                 else:
                     st.session_state["cat_ragu"].add(idx)
                 st.rerun()
-        with b3:
-            if st.button("🗑️ Kosongkan", use_container_width=True):
-                st.session_state["cat_answers"].pop(idx, None)
-                st.rerun()
         with b4:
-            if st.button("Selanjutnya ➡️", disabled=(idx == len(questions) - 1), type="primary", use_container_width=True):
-                st.session_state["cat_current_idx"] = idx + 1
+            if st.button("⬅️ Sebelumnya", disabled=(idx == 0), use_container_width=True):
+                st.session_state["cat_current_idx"] = idx - 1
                 st.rerun()
 
     with col_nav:
-        st.markdown("#### 🧭 Navigasi Nomor CAT")
-        dijawab = len(st.session_state["cat_answers"])
-        ragu_cnt = len(st.session_state["cat_ragu"])
-        kosong = len(questions) - dijawab
-        st.caption(f"🟩 Dijawab: **{dijawab}** | 🟨 Ragu: **{ragu_cnt}** | ⬜ Kosong: **{kosong}**")
+        st.markdown("#### 🧭 Navigasi Nomor Soal")
+        st.caption(f"🟩 Dijawab: **{dijawab_cnt}** | 🟨 Ragu: **{ragu_cnt}** | 🟥 Belum: **{belum_cnt}**")
 
-        # Grid 5 kolom nomor soal
+        # Grid 5 kolom nomor soal ala CAT BKN
         cols_per_row = 5
         for start_i in range(0, len(questions), cols_per_row):
             row_cols = st.columns(cols_per_row)
@@ -295,7 +323,7 @@ def render_cat_workspace(user_info: dict):
                     elif q_i in st.session_state["cat_answers"]:
                         prefix = "🟩"
                     else:
-                        prefix = "⬜"
+                        prefix = "🟥"
                     btn_type = "primary" if q_i == idx else "secondary"
                     if row_cols[offset].button(f"{prefix}{q_i+1}", key=f"nav_btn_{q_i}", type=btn_type, use_container_width=True):
                         st.session_state["cat_current_idx"] = q_i

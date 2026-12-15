@@ -191,16 +191,44 @@ def inject_enterprise_css():
         box-shadow: 0 6px 20px rgba(10, 25, 47, 0.05);
         margin-bottom: 1rem;
     }
+    .bkn-header-bar {
+        background: linear-gradient(90deg, #0A192F 0%, #172A46 100%);
+        color: #FFFFFF;
+        border-radius: 14px;
+        padding: 1rem 1.35rem;
+        border-bottom: 4px solid #F59E0B;
+        margin-bottom: 1rem;
+        box-shadow: 0 8px 20px rgba(10, 25, 47, 0.18);
+    }
+    .bkn-stat-box {
+        background: #FFFFFF;
+        border: 1px solid #CBD5E1;
+        border-radius: 10px;
+        padding: 0.55rem 0.75rem;
+        text-align: center;
+    }
+    .bkn-stat-title {
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        color: #475569;
+    }
+    .bkn-stat-num {
+        font-family: 'Plus Jakarta Sans', sans-serif;
+        font-size: 1.25rem;
+        font-weight: 800;
+        color: #0A192F;
+    }
     .cat-timer-box {
         background: #0A192F;
         color: #F59E0B;
         font-family: 'Plus Jakarta Sans', sans-serif;
         font-weight: 800;
-        font-size: 1.15rem;
-        padding: 0.65rem 1.1rem;
-        border-radius: 12px;
+        font-size: 1.25rem;
+        padding: 0.55rem 0.9rem;
+        border-radius: 10px;
         text-align: center;
-        border: 1px solid rgba(245, 158, 11, 0.45);
+        border: 2px solid #F59E0B;
     }
 
     /* Tombol Utama Indigo */
