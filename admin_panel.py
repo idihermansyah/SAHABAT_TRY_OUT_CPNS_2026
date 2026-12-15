@@ -114,38 +114,38 @@ def render_selectable_grid(df: pd.DataFrame, key_prefix: str, display_cols: list
     return selected_ids
 
 
-def render_search_filter_bar(prefix: str, search_label: str, search_placeholder: str,
-                             f1_label: str, f1_options: list,
-                             f2_label: str, f2_options: list):
+def render_inline_row_actions(df: pd.DataFrame, key_prefix: str, label_col: str,
+                             sub_col: str, table_name: str, extra_where: str = ""):
     """
-    Merender bilah Pencarian, Filter 1, Filter 2, tombol '🔍 Cari' dan '🧹 Reset'
-    secara seragam di seluruh 5 modul manajemen Admin/Operator.
+    Merender daftar aksi cepat per baris dengan tombol '✏️ Edit' dan '🗑️ Hapus'
+    langsung pada setiap item data sehingga Admin/Operator dapat mengedit atau
+    menghapus 1 baris tertentu tanpa harus mencentang kotak terlebih dahulu.
     """
-    c_s, c_f1, c_f2, c_btn1, c_btn2 = st.columns([3.0, 2.0, 2.0, 1.1, 1.1])
-    q_val = c_s.text_input(search_label, key=f"{prefix}_q", placeholder=search_placeholder)
-    f1_val = c_f1.selectbox(f1_label, f1_options, key=f"{prefix}_f1")
-    f2_val = c_f2.selectbox(f2_label, f2_options, key=f"{prefix}_f2")
-
-    c_btn1.markdown("<div style='height:1.72rem;'></div>", unsafe_allow_html=True)
-    c_btn2.markdown("<div style='height:1.72rem;'></div>", unsafe_allow_html=True)
-    c_btn1.button("🔍 Cari", key=f"{prefix}_btn_search", type="primary", use_container_width=True)
-    if c_btn2.button("🧹 Reset", key=f"{prefix}_btn_reset", use_container_width=True):
-        st.session_state[f"{prefix}_q"] = ""
-        st.session_state[f"{prefix}_f1"] = f1_options[0]
-        st.session_state[f"{prefix}_f2"] = f2_options[0]
-        st.rerun()
-
-    return q_val, f1_val, f2_val
-
-
-def render_admin_operator_workspace(user_info: dict):
-    """Merender seluruh antarmuka manajemen untuk Admin dan Operator."""
-    role = user_info.get("role", "Operator")
-    st.markdown(f"## 🛡️ Panel Manajemen {role} — Sahabat Try Out CPNS 2026")
-    st.caption(f"Kontak Verifikasi Resmi: WA **{ADMIN_WA_CONTACT}** | Pembayaran: **{REKENING_PEMBAYARAN}**")
-
-    tabs = [
-        "📊 Ringkasan Sistem",
+    if df.empty:
+        return None
+    edit_target_id = None
+    with st.expander(f"⚡ Aksi Cepat Satuan Per Baris (Tombol ✏️ Edit & 🗑️ Hapus Langsung — {len(df)} Data)", expanded=False):
+        for _, row in df.head(30).iterrows():
+            rid = int(row["id"])
+            c_info, c_ed, c_del = st.columns([6.4, 1.3, 1.3])
+            c_info.markdown(
+                f"<div style='padding:0.35rem 0; border-bottom:1px solid #E2E8F0; font-size:0.88rem;'>"
+                f"<b>#{rid} • {row[label_col]}</b> <span style='color:#64748B;'>({row[sub_col]})</span></div>",
+                unsafe_allow_html=True
+            )
+            if c_ed.button("✏️ Edit", key=f"{key_prefix}_row_ed_{rid}", use_container_width=True):
+                edit_target_id = rid
+            if c_del.button("🗑️ Hapus", key=f"{key_prefix}_row_del_{rid}", use_container_width=True):
+                conn = get_connection()
+                sql = f"DELETE FROM {table_name} WHERE id = ?"
+                if extra_where:
+                    sql += f" AND {extra_where}"
+                conn.execute(sql, (rid,))
+                conn.commit()
+                conn.close()
+                st.warning(f"Data #{rid} ({row[label_col]}) berhasil dihapus.")
+                st.rerun()
+    return edit_target_id
         "👥 Verifikasi & Data Member",
         "📦 Pengaturan Paket Try Out",
         "📚 Bank Soal & Impor Excel",
@@ -234,6 +234,18 @@ def render_admin_operator_workspace(user_info: dict):
             display_cols=["nama_lengkap", "email", "no_wa", "role", "kode_paket_terpilih", "nama_paket_terpilih", "status_akun", "created_at"]
         )
 
+        quick_edit_uid = render_inline_row_actions(
+            df_u_filtered,
+            key_prefix="qrow_mbr",
+            label_col="nama_lengkap",
+            sub_col="role",
+            table_name="users",
+            extra_where="role != 'Admin'"
+        )
+        if quick_edit_uid is not None:
+            st.session_state["selected_edit_uid"] = quick_edit_uid
+            st.session_state["edit_member_open"] = True
+
         # Bilah Tombol Aksi: Aktivasi Massal, Edit Terpilih, Hapus Terceklis
         act_m1, act_m2, act_m3, act_m4 = st.columns([1.8, 1.8, 1.8, 2.6])
         if act_m1.button("✅ Aktifkan Terceklis", disabled=(len(selected_user_ids) == 0), type="primary", use_container_width=True):
@@ -246,6 +258,7 @@ def render_admin_operator_workspace(user_info: dict):
             st.rerun()
 
         if act_m2.button("✏️ Edit Member Terpilih", disabled=(len(selected_user_ids) != 1), use_container_width=True):
+            st.session_state["selected_edit_uid"] = selected_user_ids[0]
             st.session_state["edit_member_open"] = True
 
         if act_m3.button("🗑️ Hapus Terceklis", disabled=(len(selected_user_ids) == 0), use_container_width=True):
@@ -261,7 +274,10 @@ def render_admin_operator_workspace(user_info: dict):
         if not df_u_filtered.empty:
             expand_member = st.session_state.get("edit_member_open", False) or (len(selected_user_ids) == 1)
             with st.expander("✏️ Edit Data Member & Sinkronisasi Paket Try Out / Role Hak Akses", expanded=expand_member):
-                default_uid = selected_user_ids[0] if len(selected_user_ids) == 1 else df_u_filtered.iloc[0]["id"]
+                default_uid = (
+                    selected_user_ids[0] if len(selected_user_ids) == 1
+                    else st.session_state.get("selected_edit_uid", df_u_filtered.iloc[0]["id"])
+                )
                 uid_list = df_u_filtered["id"].tolist()
                 sel_uid = st.selectbox(
                     "Pilih Member yang Akan Diedit",
@@ -391,8 +407,20 @@ def render_admin_operator_workspace(user_info: dict):
             display_cols=["kode_paket", "nama_paket", "kategori_ujian", "role_akses", "difficulty_level", "jumlah_soal", "durasi_menit", "harga_rp", "status_aktif"]
         )
 
+        quick_edit_pid = render_inline_row_actions(
+            df_pkg_filtered,
+            key_prefix="qrow_pkg",
+            label_col="nama_paket",
+            sub_col="role_akses",
+            table_name="paket_tryout"
+        )
+        if quick_edit_pid is not None:
+            st.session_state["selected_edit_pid"] = quick_edit_pid
+            st.session_state["edit_pkg_open"] = True
+
         ap1, ap2, ap3 = st.columns([1.8, 1.8, 4.4])
         if ap1.button("✏️ Edit Paket Terpilih", disabled=(len(selected_pkg_ids) != 1), use_container_width=True):
+            st.session_state["selected_edit_pid"] = selected_pkg_ids[0]
             st.session_state["edit_pkg_open"] = True
 
         if ap2.button("🗑️ Hapus Paket Terceklis", disabled=(len(selected_pkg_ids) == 0), use_container_width=True):
@@ -407,7 +435,10 @@ def render_admin_operator_workspace(user_info: dict):
         if not df_pkg_filtered.empty:
             expand_pkg = st.session_state.get("edit_pkg_open", False) or (len(selected_pkg_ids) == 1)
             with st.expander("✏️ Edit Paket Try Out Terpilih (Otomatis Menyelaraskan Hak Akses Member)", expanded=expand_pkg):
-                def_pid = selected_pkg_ids[0] if len(selected_pkg_ids) == 1 else df_pkg_filtered.iloc[0]["id"]
+                def_pid = (
+                    selected_pkg_ids[0] if len(selected_pkg_ids) == 1
+                    else st.session_state.get("selected_edit_pid", df_pkg_filtered.iloc[0]["id"])
+                )
                 pid_list = df_pkg_filtered["id"].tolist()
                 sel_pid = st.selectbox(
                     "Pilih Paket untuk Diedit",
@@ -463,102 +494,6 @@ def render_admin_operator_workspace(user_info: dict):
                         conn.close()
                         st.session_state["edit_pkg_open"] = False
                         st.warning(f"Paket '{rp['nama_paket']}' berhasil dihapus.")
-                        st.rerun()
-
-    # ==========================================================================
-    # TAB 3: 📦 PENGATURAN PAKET TRY OUT (SEARCH + FILTER + CEKLIS + EDIT + HAPUS)
-    # ==========================================================================
-    with tab_objs[2]:
-        st.markdown("### 📦 Manajemen Paket Try Out (Terintegrasi dengan Form Registrasi & Member)")
-        conn = get_connection()
-        df_pkg = pd.read_sql_query("SELECT * FROM paket_tryout ORDER BY id ASC", conn)
-        conn.close()
-
-        q_pkg, f_kat_pkg, f_stat_pkg = render_search_filter_bar(
-            prefix="pkg",
-            search_label="🔍 Pencarian Paket Try Out",
-            search_placeholder="Cari Kode / Nama / Role Paket...",
-            f1_label="Filter Kategori Ujian",
-            f1_options=["Semua Kategori", "SKD", "SKB"],
-            f2_label="Filter Status Paket",
-            f2_options=["Semua Status", "Aktif", "Nonaktif"]
-        )
-
-        df_pkg_filtered = df_pkg.copy()
-        if q_pkg:
-            df_pkg_filtered = df_pkg_filtered[
-                df_pkg_filtered["kode_paket"].str.contains(q_pkg, case=False, na=False)
-                | df_pkg_filtered["nama_paket"].str.contains(q_pkg, case=False, na=False)
-                | df_pkg_filtered["role_akses"].str.contains(q_pkg, case=False, na=False)
-            ]
-        if f_kat_pkg != "Semua Kategori":
-            df_pkg_filtered = df_pkg_filtered[df_pkg_filtered["kategori_ujian"] == f_kat_pkg]
-        if f_stat_pkg != "Semua Status":
-            df_pkg_filtered = df_pkg_filtered[df_pkg_filtered["status_aktif"] == f_stat_pkg]
-
-        selected_pkg_ids = render_selectable_grid(
-            df_pkg_filtered,
-            key_prefix="tbl_paket",
-            display_cols=["kode_paket", "nama_paket", "kategori_ujian", "role_akses", "difficulty_level", "jumlah_soal", "durasi_menit", "harga_rp", "status_aktif"]
-        )
-
-        ap1, ap2, ap3 = st.columns([1.8, 1.8, 4.4])
-        if ap1.button("✏️ Edit Paket Terpilih", disabled=(len(selected_pkg_ids) != 1), use_container_width=True):
-            st.session_state["edit_pkg_open"] = True
-
-        if ap2.button("🗑️ Hapus Paket Terceklis", disabled=(len(selected_pkg_ids) == 0), use_container_width=True):
-            conn = get_connection()
-            placeholders = ",".join("?" for _ in selected_pkg_ids)
-            conn.execute(f"DELETE FROM paket_tryout WHERE id IN ({placeholders})", selected_pkg_ids)
-            conn.commit()
-            conn.close()
-            st.warning(f"{len(selected_pkg_ids)} paket Try Out berhasil dihapus.")
-            st.rerun()
-
-        if not df_pkg_filtered.empty:
-            expand_pkg = st.session_state.get("edit_pkg_open", False) or (len(selected_pkg_ids) == 1)
-            with st.expander("✏️ Edit Paket Try Out Terpilih", expanded=expand_pkg):
-                def_pid = selected_pkg_ids[0] if len(selected_pkg_ids) == 1 else df_pkg_filtered.iloc[0]["id"]
-                pid_list = df_pkg_filtered["id"].tolist()
-                sel_pid = st.selectbox(
-                    "Pilih Paket untuk Diedit",
-                    options=pid_list,
-                    index=pid_list.index(def_pid) if def_pid in pid_list else 0,
-                    format_func=lambda x: f"{df_pkg_filtered[df_pkg_filtered['id']==x].iloc[0]['kode_paket']} — {df_pkg_filtered[df_pkg_filtered['id']==x].iloc[0]['nama_paket']}"
-                )
-                rp = df_pkg_filtered[df_pkg_filtered["id"] == sel_pid].iloc[0]
-                with st.form("form_edit_paket_existing"):
-                    ep1, ep2, ep3 = st.columns(3)
-                    e_kode = ep1.text_input("Kode Paket", value=rp["kode_paket"])
-                    e_nama = ep2.text_input("Nama Paket", value=rp["nama_paket"])
-                    e_kat = ep3.selectbox("Kategori", ["SKD", "SKB"], index=0 if rp["kategori_ujian"] == "SKD" else 1)
-
-                    ep4, ep5, ep6 = st.columns(3)
-                    role_choices = ["Semua Pengunjung", "Member Premium SKD", "Member Premium SKB", "Member Gold (SKD & SKB)"]
-                    e_role = ep4.selectbox("Role Akses", role_choices, index=role_choices.index(rp["role_akses"]) if rp["role_akses"] in role_choices else 0)
-                    e_diff = ep5.selectbox("Tingkat Kesulitan", DIFFICULTY_LEVELS, index=DIFFICULTY_LEVELS.index(rp["difficulty_level"]) if rp["difficulty_level"] in DIFFICULTY_LEVELS else 0)
-                    e_harga = ep6.number_input("Harga (Rp)", min_value=0, value=int(rp["harga_rp"]), step=5000)
-
-                    ep7, ep8, ep9, ep10 = st.columns(4)
-                    e_soal = ep7.number_input("Jumlah Soal", 5, 150, int(rp["jumlah_soal"]))
-                    e_dur = ep8.number_input("Durasi (Menit)", 5, 180, int(rp["durasi_menit"]))
-                    e_sim = ep9.number_input("Jumlah Simulasi", 1, 50, int(rp["jumlah_simulasi"]))
-                    e_stat = ep10.selectbox("Status", ["Aktif", "Nonaktif"], index=0 if rp["status_aktif"] == "Aktif" else 1)
-
-                    e_desk = st.text_area("Deskripsi Paket", value=rp["deskripsi"])
-                    if st.form_submit_button("💾 Simpan Perubahan Paket", type="primary"):
-                        conn = get_connection()
-                        conn.execute("""
-                        UPDATE paket_tryout SET
-                            kode_paket=?, nama_paket=?, kategori_ujian=?, role_akses=?,
-                            difficulty_level=?, jumlah_soal=?, durasi_menit=?, jumlah_simulasi=?,
-                            harga_rp=?, status_aktif=?, deskripsi=?
-                        WHERE id=?
-                        """, (e_kode.strip(), e_nama.strip(), e_kat, e_role, e_diff, e_soal, e_dur, e_sim, e_harga, e_stat, e_desk, int(sel_pid)))
-                        conn.commit()
-                        conn.close()
-                        st.session_state["edit_pkg_open"] = False
-                        st.success("Perubahan Paket Try Out berhasil disimpan!")
                         st.rerun()
 
         with st.expander("➕ Tambah Paket Try Out Baru"):
@@ -679,8 +614,20 @@ def render_admin_operator_workspace(user_info: dict):
             display_cols=["kode_soal", "jenis_ujian", "kategori", "sub_materi", "difficulty_level", "kunci_jawaban", "pertanyaan"]
         )
 
+        quick_edit_sid = render_inline_row_actions(
+            df_soal_filtered,
+            key_prefix="qrow_soal",
+            label_col="kode_soal",
+            sub_col="sub_materi",
+            table_name="bank_soal"
+        )
+        if quick_edit_sid is not None:
+            st.session_state["selected_edit_sid"] = quick_edit_sid
+            st.session_state["edit_soal_open"] = True
+
         as1, as2, as3 = st.columns([1.8, 1.8, 4.4])
         if as1.button("✏️ Edit Soal Terpilih", disabled=(len(selected_soal_ids) != 1), use_container_width=True):
+            st.session_state["selected_edit_sid"] = selected_soal_ids[0]
             st.session_state["edit_soal_open"] = True
 
         if as2.button("🗑️ Hapus Soal Terceklis", disabled=(len(selected_soal_ids) == 0), use_container_width=True):
@@ -695,7 +642,10 @@ def render_admin_operator_workspace(user_info: dict):
         if not df_soal_filtered.empty:
             expand_soal = st.session_state.get("edit_soal_open", False) or (len(selected_soal_ids) == 1)
             with st.expander("✏️ Edit Butir Soal Terpilih", expanded=expand_soal):
-                def_sid = selected_soal_ids[0] if len(selected_soal_ids) == 1 else df_soal_filtered.iloc[0]["id"]
+                def_sid = (
+                    selected_soal_ids[0] if len(selected_soal_ids) == 1
+                    else st.session_state.get("selected_edit_sid", df_soal_filtered.iloc[0]["id"])
+                )
                 sid_list = df_soal_filtered["id"].tolist()
                 sel_sid = st.selectbox(
                     "Pilih Soal yang Akan Diedit",
@@ -843,8 +793,20 @@ def render_admin_operator_workspace(user_info: dict):
             display_cols=["tipe", "judul", "ringkasan", "penulis", "status_publish", "created_at"]
         )
 
+        quick_edit_nid = render_inline_row_actions(
+            df_news_filtered,
+            key_prefix="qrow_news",
+            label_col="judul",
+            sub_col="tipe",
+            table_name="berita_pengumuman"
+        )
+        if quick_edit_nid is not None:
+            st.session_state["selected_edit_nid"] = quick_edit_nid
+            st.session_state["edit_news_open"] = True
+
         an1, an2, an3 = st.columns([1.8, 1.8, 4.4])
         if an1.button("✏️ Edit Berita Terpilih", disabled=(len(selected_news_ids) != 1), use_container_width=True):
+            st.session_state["selected_edit_nid"] = selected_news_ids[0]
             st.session_state["edit_news_open"] = True
 
         if an2.button("🗑️ Hapus Berita Terceklis", disabled=(len(selected_news_ids) == 0), use_container_width=True):
@@ -859,7 +821,10 @@ def render_admin_operator_workspace(user_info: dict):
         if not df_news_filtered.empty:
             expand_news = st.session_state.get("edit_news_open", False) or (len(selected_news_ids) == 1)
             with st.expander("✏️ Edit Berita / Pengumuman Terpilih", expanded=expand_news):
-                def_nid = selected_news_ids[0] if len(selected_news_ids) == 1 else df_news_filtered.iloc[0]["id"]
+                def_nid = (
+                    selected_news_ids[0] if len(selected_news_ids) == 1
+                    else st.session_state.get("selected_edit_nid", df_news_filtered.iloc[0]["id"])
+                )
                 nid_list = df_news_filtered["id"].tolist()
                 sel_nid = st.selectbox(
                     "Pilih Berita untuk Diedit",
@@ -947,8 +912,20 @@ def render_admin_operator_workspace(user_info: dict):
                 display_cols=["grup_induk", "kode_item", "label_item", "nilai_konfigurasi", "status_aktif", "urutan"]
             )
 
+            quick_edit_mid = render_inline_row_actions(
+                df_ms_filtered,
+                key_prefix="qrow_ms",
+                label_col="label_item",
+                sub_col="grup_induk",
+                table_name="master_settings"
+            )
+            if quick_edit_mid is not None:
+                st.session_state["selected_edit_mid"] = quick_edit_mid
+                st.session_state["edit_ms_open"] = True
+
             am1, am2, am3 = st.columns([1.8, 1.8, 4.4])
             if am1.button("✏️ Edit Item Terpilih", disabled=(len(selected_ms_ids) != 1), use_container_width=True):
+                st.session_state["selected_edit_mid"] = selected_ms_ids[0]
                 st.session_state["edit_ms_open"] = True
 
             if am2.button("🗑️ Hapus Data Induk Terceklis", disabled=(len(selected_ms_ids) == 0), use_container_width=True):
@@ -963,7 +940,10 @@ def render_admin_operator_workspace(user_info: dict):
             if not df_ms_filtered.empty:
                 expand_ms = st.session_state.get("edit_ms_open", False) or (len(selected_ms_ids) == 1)
                 with st.expander("✏️ Edit Item Data Induk Terpilih", expanded=expand_ms):
-                    def_mid = selected_ms_ids[0] if len(selected_ms_ids) == 1 else df_ms_filtered.iloc[0]["id"]
+                    def_mid = (
+                        selected_ms_ids[0] if len(selected_ms_ids) == 1
+                        else st.session_state.get("selected_edit_mid", df_ms_filtered.iloc[0]["id"])
+                    )
                     mid_list = df_ms_filtered["id"].tolist()
                     sel_mid = st.selectbox(
                         "Pilih Item Data Induk untuk Diedit",
