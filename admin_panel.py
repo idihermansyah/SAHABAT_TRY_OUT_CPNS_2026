@@ -185,7 +185,7 @@ def render_admin_operator_workspace(user_info: dict):
     # TAB 2: 👥 VERIFIKASI & DATA MEMBER (TERINTEGRASI DENGAN PAKET TRY OUT)
     # ==========================================================================
     with tab_objs[1]:
-        st.markdown("### 👥 Manajemen Akun & Aktivasi Member (Terintegrasi Paket Try Out)")
+        st.markdown("### 👥 Manajemen Akun & Aktivasi Member (Terintegrasi Paket Try Out & Form Registrasi)")
         conn = get_connection()
         df_users = pd.read_sql_query(
             "SELECT id, nama_lengkap, email, no_wa, role, kode_paket_terpilih, nama_paket_terpilih, "
@@ -193,7 +193,7 @@ def render_admin_operator_workspace(user_info: dict):
             "FROM users WHERE role != 'Admin' ORDER BY id DESC", conn
         )
         df_paket_ref = pd.read_sql_query(
-            "SELECT kode_paket, nama_paket, role_akses, kategori_ujian, jumlah_soal, durasi_menit, status_aktif "
+            "SELECT id, kode_paket, nama_paket, role_akses, kategori_ujian, jumlah_soal, durasi_menit, harga_rp, status_aktif "
             "FROM paket_tryout ORDER BY id ASC", conn
         )
         conn.close()
@@ -206,8 +206,8 @@ def render_admin_operator_workspace(user_info: dict):
         q_user, f_role, f_status = render_search_filter_bar(
             prefix="mbr",
             search_label="🔍 Pencarian Member",
-            search_placeholder="Cari Nama / Email / WhatsApp / Nama Paket...",
-            f1_label="Filter Role / Hak Akses",
+            search_placeholder="Cari Nama / Email / WhatsApp / Kode & Nama Paket...",
+            f1_label="Filter Role / Hak Akses Terintegrasi",
             f1_options=role_opts_filter,
             f2_label="Filter Status Akun",
             f2_options=["Semua Status", "Aktif", "Menunggu Verifikasi Admin", "Nonaktif"]
@@ -219,6 +219,7 @@ def render_admin_operator_workspace(user_info: dict):
                 df_u_filtered["nama_lengkap"].str.contains(q_user, case=False, na=False)
                 | df_u_filtered["email"].str.contains(q_user, case=False, na=False)
                 | df_u_filtered["no_wa"].str.contains(q_user, case=False, na=False)
+                | df_u_filtered["kode_paket_terpilih"].str.contains(q_user, case=False, na=False)
                 | df_u_filtered["nama_paket_terpilih"].str.contains(q_user, case=False, na=False)
             )
             df_u_filtered = df_u_filtered[mask]
@@ -244,7 +245,7 @@ def render_admin_operator_workspace(user_info: dict):
             st.success(f"{len(selected_user_ids)} akun member berhasil diaktifkan!")
             st.rerun()
 
-        if act_m2.button("✏️ Edit Terpilih", disabled=(len(selected_user_ids) != 1), use_container_width=True):
+        if act_m2.button("✏️ Edit Member Terpilih", disabled=(len(selected_user_ids) != 1), use_container_width=True):
             st.session_state["edit_member_open"] = True
 
         if act_m3.button("🗑️ Hapus Terceklis", disabled=(len(selected_user_ids) == 0), use_container_width=True):
@@ -256,10 +257,10 @@ def render_admin_operator_workspace(user_info: dict):
             st.warning(f"{len(selected_user_ids)} akun member berhasil dihapus dari sistem.")
             st.rerun()
 
-        # Panel Edit Detail Member Terintegrasi dengan Tabel Paket Try Out
+        # Panel Edit Detail Member Terintegrasi Penuh dengan Manajemen Paket Try Out & Form Registrasi
         if not df_u_filtered.empty:
             expand_member = st.session_state.get("edit_member_open", False) or (len(selected_user_ids) == 1)
-            with st.expander("✏️ Formulir Edit Data Member & Integrasi Paket Try Out", expanded=expand_member):
+            with st.expander("✏️ Edit Data Member & Sinkronisasi Paket Try Out / Role Hak Akses", expanded=expand_member):
                 default_uid = selected_user_ids[0] if len(selected_user_ids) == 1 else df_u_filtered.iloc[0]["id"]
                 uid_list = df_u_filtered["id"].tolist()
                 sel_uid = st.selectbox(
@@ -270,10 +271,11 @@ def render_admin_operator_workspace(user_info: dict):
                 )
                 row_u = df_u_filtered[df_u_filtered["id"] == sel_uid].iloc[0]
 
-                # Bangun mapping langsung antara Paket Try Out dan Role / Hak Akses
-                paket_choices = ["(Operator / Akses Non-Paket)"] + [
-                    f"{r['kode_paket']} | {r['nama_paket']} → [Hak Akses: {r['role_akses']}]"
-                    for _, r in df_paket_ref.iterrows()
+                # Bangun opsi sinkronisasi dua arah: Paket Try Out <-> Role / Hak Akses
+                paket_active_df = df_paket_ref[df_paket_ref["status_aktif"] == "Aktif"]
+                paket_choices = ["(Operator / Hak Akses Non-Paket)"] + [
+                    f"{r['kode_paket']} | {r['nama_paket']} → [Role: {r['role_akses']} • Rp {r['harga_rp']:,}]"
+                    for _, r in paket_active_df.iterrows()
                 ]
                 current_pkg_idx = 0
                 for idx_p, label_p in enumerate(paket_choices):
@@ -282,7 +284,7 @@ def render_admin_operator_workspace(user_info: dict):
                         break
 
                 chosen_pkg_str = st.selectbox(
-                    "📦 Pilih Paket Try Out Member (Otomatis Menyelaraskan Role / Hak Akses)",
+                    "📦 Paket Try Out Terintegrasi (Menentukan Role / Hak Akses Member Secara Otomatis)",
                     paket_choices,
                     index=current_pkg_idx,
                     key=f"pkg_sync_sel_{sel_uid}"
@@ -291,9 +293,9 @@ def render_admin_operator_workspace(user_info: dict):
                 inferred_role = row_u["role"]
                 inferred_kode = ""
                 inferred_nama = ""
-                if chosen_pkg_str != "(Operator / Akses Non-Paket)":
+                if chosen_pkg_str != "(Operator / Hak Akses Non-Paket)":
                     kode_split = chosen_pkg_str.split(" | ")[0].strip()
-                    match_p = df_paket_ref[df_paket_ref["kode_paket"] == kode_split]
+                    match_p = paket_active_df[paket_active_df["kode_paket"] == kode_split]
                     if not match_p.empty:
                         inferred_kode = match_p.iloc[0]["kode_paket"]
                         inferred_nama = match_p.iloc[0]["nama_paket"]
@@ -323,12 +325,13 @@ def render_admin_operator_workspace(user_info: dict):
                         index=dynamic_roles.index(inferred_role) if inferred_role in dynamic_roles else 0
                     )
                     em5.text_input(
-                        "Paket Try Out Aktif Terkait",
-                        value=f"{inferred_kode} - {inferred_nama}" if inferred_kode else "Tidak terikat paket khusus",
+                        "Paket Try Out Terikat pada Akun",
+                        value=f"{inferred_kode} — {inferred_nama}" if inferred_kode else "Tidak terikat paket khusus",
                         disabled=True
                     )
 
-                    if st.form_submit_button("💾 Simpan Perubahan & Sinkronkan Hak Akses", type="primary"):
+                    col_save_u, col_del_u = st.columns([3, 1])
+                    if col_save_u.form_submit_button("💾 Simpan & Sinkronkan Hak Akses Member", type="primary", use_container_width=True):
                         conn = get_connection()
                         conn.execute("""
                         UPDATE users SET
@@ -339,7 +342,127 @@ def render_admin_operator_workspace(user_info: dict):
                         conn.commit()
                         conn.close()
                         st.session_state["edit_member_open"] = False
-                        st.success(f"Data member '{edit_nama}' berhasil diperbarui dan terintegrasi dengan '{inferred_nama or edit_role}'!")
+                        st.success(f"Member '{edit_nama}' berhasil disinkronkan dengan Paket '{inferred_nama or edit_role}'!")
+                        st.rerun()
+
+                    if col_del_u.form_submit_button("🗑️ Hapus Member Ini", use_container_width=True):
+                        conn = get_connection()
+                        conn.execute("DELETE FROM users WHERE id = ? AND role != 'Admin'", (int(sel_uid),))
+                        conn.commit()
+                        conn.close()
+                        st.session_state["edit_member_open"] = False
+                        st.warning(f"Member '{row_u['nama_lengkap']}' telah dihapus.")
+                        st.rerun()
+
+    # ==========================================================================
+    # TAB 3: 📦 PENGATURAN PAKET TRY OUT (SEARCH + FILTER + CEKLIS + EDIT + HAPUS)
+    # ==========================================================================
+    with tab_objs[2]:
+        st.markdown("### 📦 Manajemen Paket Try Out (Terintegrasi dengan Form Registrasi & Member)")
+        conn = get_connection()
+        df_pkg = pd.read_sql_query("SELECT * FROM paket_tryout ORDER BY id ASC", conn)
+        conn.close()
+
+        q_pkg, f_kat_pkg, f_stat_pkg = render_search_filter_bar(
+            prefix="pkg",
+            search_label="🔍 Pencarian Paket Try Out",
+            search_placeholder="Cari Kode / Nama / Role Paket...",
+            f1_label="Filter Kategori Ujian",
+            f1_options=["Semua Kategori", "SKD", "SKB"],
+            f2_label="Filter Status Paket",
+            f2_options=["Semua Status", "Aktif", "Nonaktif"]
+        )
+
+        df_pkg_filtered = df_pkg.copy()
+        if q_pkg:
+            df_pkg_filtered = df_pkg_filtered[
+                df_pkg_filtered["kode_paket"].str.contains(q_pkg, case=False, na=False)
+                | df_pkg_filtered["nama_paket"].str.contains(q_pkg, case=False, na=False)
+                | df_pkg_filtered["role_akses"].str.contains(q_pkg, case=False, na=False)
+            ]
+        if f_kat_pkg != "Semua Kategori":
+            df_pkg_filtered = df_pkg_filtered[df_pkg_filtered["kategori_ujian"] == f_kat_pkg]
+        if f_stat_pkg != "Semua Status":
+            df_pkg_filtered = df_pkg_filtered[df_pkg_filtered["status_aktif"] == f_stat_pkg]
+
+        selected_pkg_ids = render_selectable_grid(
+            df_pkg_filtered,
+            key_prefix="tbl_paket",
+            display_cols=["kode_paket", "nama_paket", "kategori_ujian", "role_akses", "difficulty_level", "jumlah_soal", "durasi_menit", "harga_rp", "status_aktif"]
+        )
+
+        ap1, ap2, ap3 = st.columns([1.8, 1.8, 4.4])
+        if ap1.button("✏️ Edit Paket Terpilih", disabled=(len(selected_pkg_ids) != 1), use_container_width=True):
+            st.session_state["edit_pkg_open"] = True
+
+        if ap2.button("🗑️ Hapus Paket Terceklis", disabled=(len(selected_pkg_ids) == 0), use_container_width=True):
+            conn = get_connection()
+            placeholders = ",".join("?" for _ in selected_pkg_ids)
+            conn.execute(f"DELETE FROM paket_tryout WHERE id IN ({placeholders})", selected_pkg_ids)
+            conn.commit()
+            conn.close()
+            st.warning(f"{len(selected_pkg_ids)} paket Try Out berhasil dihapus.")
+            st.rerun()
+
+        if not df_pkg_filtered.empty:
+            expand_pkg = st.session_state.get("edit_pkg_open", False) or (len(selected_pkg_ids) == 1)
+            with st.expander("✏️ Edit Paket Try Out Terpilih (Otomatis Menyelaraskan Hak Akses Member)", expanded=expand_pkg):
+                def_pid = selected_pkg_ids[0] if len(selected_pkg_ids) == 1 else df_pkg_filtered.iloc[0]["id"]
+                pid_list = df_pkg_filtered["id"].tolist()
+                sel_pid = st.selectbox(
+                    "Pilih Paket untuk Diedit",
+                    options=pid_list,
+                    index=pid_list.index(def_pid) if def_pid in pid_list else 0,
+                    format_func=lambda x: f"{df_pkg_filtered[df_pkg_filtered['id']==x].iloc[0]['kode_paket']} — {df_pkg_filtered[df_pkg_filtered['id']==x].iloc[0]['nama_paket']}"
+                )
+                rp = df_pkg_filtered[df_pkg_filtered["id"] == sel_pid].iloc[0]
+                with st.form("form_edit_paket_existing"):
+                    ep1, ep2, ep3 = st.columns(3)
+                    e_kode = ep1.text_input("Kode Paket", value=rp["kode_paket"])
+                    e_nama = ep2.text_input("Nama Paket", value=rp["nama_paket"])
+                    e_kat = ep3.selectbox("Kategori", ["SKD", "SKB"], index=0 if rp["kategori_ujian"] == "SKD" else 1)
+
+                    ep4, ep5, ep6 = st.columns(3)
+                    role_choices = ["Semua Pengunjung", "Member Premium SKD", "Member Premium SKB", "Member Gold (SKD & SKB)"]
+                    e_role = ep4.selectbox("Role Akses", role_choices, index=role_choices.index(rp["role_akses"]) if rp["role_akses"] in role_choices else 0)
+                    e_diff = ep5.selectbox("Tingkat Kesulitan", DIFFICULTY_LEVELS, index=DIFFICULTY_LEVELS.index(rp["difficulty_level"]) if rp["difficulty_level"] in DIFFICULTY_LEVELS else 0)
+                    e_harga = ep6.number_input("Harga (Rp)", min_value=0, value=int(rp["harga_rp"]), step=5000)
+
+                    ep7, ep8, ep9, ep10 = st.columns(4)
+                    e_soal = ep7.number_input("Jumlah Soal", 5, 150, int(rp["jumlah_soal"]))
+                    e_dur = ep8.number_input("Durasi (Menit)", 5, 180, int(rp["durasi_menit"]))
+                    e_sim = ep9.number_input("Jumlah Simulasi", 1, 50, int(rp["jumlah_simulasi"]))
+                    e_stat = ep10.selectbox("Status", ["Aktif", "Nonaktif"], index=0 if rp["status_aktif"] == "Aktif" else 1)
+
+                    e_desk = st.text_area("Deskripsi Paket", value=rp["deskripsi"])
+                    col_sp1, col_sp2 = st.columns([3, 1])
+                    if col_sp1.form_submit_button("💾 Simpan & Sinkronkan ke Member Terkait", type="primary", use_container_width=True):
+                        conn = get_connection()
+                        conn.execute("""
+                        UPDATE paket_tryout SET
+                            kode_paket=?, nama_paket=?, kategori_ujian=?, role_akses=?,
+                            difficulty_level=?, jumlah_soal=?, durasi_menit=?, jumlah_simulasi=?,
+                            harga_rp=?, status_aktif=?, deskripsi=?
+                        WHERE id=?
+                        """, (e_kode.strip(), e_nama.strip(), e_kat, e_role, e_diff, e_soal, e_dur, e_sim, e_harga, e_stat, e_desk, int(sel_pid)))
+                        # Sinkronkan otomatis nama paket & role pada tabel users yang terikat paket ini
+                        conn.execute("""
+                        UPDATE users SET kode_paket_terpilih=?, nama_paket_terpilih=?, role=?
+                        WHERE kode_paket_terpilih=? AND role != 'Admin'
+                        """, (e_kode.strip(), e_nama.strip(), e_role, rp["kode_paket"]))
+                        conn.commit()
+                        conn.close()
+                        st.session_state["edit_pkg_open"] = False
+                        st.success("Perubahan Paket Try Out & sinkronisasi member terkait berhasil disimpan!")
+                        st.rerun()
+
+                    if col_sp2.form_submit_button("🗑️ Hapus Paket Ini", use_container_width=True):
+                        conn = get_connection()
+                        conn.execute("DELETE FROM paket_tryout WHERE id=?", (int(sel_pid),))
+                        conn.commit()
+                        conn.close()
+                        st.session_state["edit_pkg_open"] = False
+                        st.warning(f"Paket '{rp['nama_paket']}' berhasil dihapus.")
                         st.rerun()
 
     # ==========================================================================
