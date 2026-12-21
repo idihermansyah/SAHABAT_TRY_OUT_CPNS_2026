@@ -218,10 +218,11 @@ def render_admin_operator_workspace(user_info: dict):
     with t3:
         st.subheader("📚 Bank Soal & Impor Excel")
         with st.expander("📤 Impor Soal dari Excel (.xlsx) / CSV"):
-            st.caption("Kolom wajib: `kategori`, `tingkat_kesulitan`, `pertanyaan`, `opsi_a`, `opsi_b`, `opsi_c`, `opsi_d`, `opsi_e`, `kunci`, `penjelasan`")
+            st.caption("Kolom wajib: `Pilihan Paket`, `kategori`, `tingkat_kesulitan`, `pertanyaan`, `opsi_a`, `opsi_b`, `opsi_c`, `opsi_d`, `opsi_e`, `kunci`, `penjelasan`")
 
             df_template = pd.DataFrame([
                 {
+                    "Pilihan Paket": "SKD",
                     "kategori": "TWK",
                     "tingkat_kesulitan": "Basic / Standard",
                     "pertanyaan": "Contoh soal Basic / Standard (Simulasi Kilat): Dasar negara Indonesia adalah...",
@@ -234,6 +235,7 @@ def render_admin_operator_workspace(user_info: dict):
                     "penjelasan": "Pancasila merupakan dasar negara Indonesia yang tercantum dalam Pembukaan UUD 1945 alinea keempat.",
                 },
                 {
+                    "Pilihan Paket": "SKD",
                     "kategori": "TIU",
                     "tingkat_kesulitan": "Intermediate",
                     "pertanyaan": "Contoh soal Intermediate (Member Premium): Hasil dari 15 + 25 adalah...",
@@ -246,6 +248,7 @@ def render_admin_operator_workspace(user_info: dict):
                     "penjelasan": "Penjumlahan sederhana: 15 + 25 = 40.",
                 },
                 {
+                    "Pilihan Paket": "SKB",
                     "kategori": "TKP",
                     "tingkat_kesulitan": "HOTS & FR",
                     "pertanyaan": "Contoh soal HOTS & FR (Member Gold): Ketika melihat antrean panjang layanan publik, sikap Anda adalah...",
@@ -290,8 +293,9 @@ def render_admin_operator_workspace(user_info: dict):
                     inserted = 0
                     for _, r in df_imp.iterrows():
                         c.execute(
-                            "INSERT INTO bank_soal (kategori, tingkat_kesulitan, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci, penjelasan) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                            "INSERT INTO bank_soal (pilihan_paket, kategori, tingkat_kesulitan, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci, penjelasan) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                             (
+                                str(r.get("Pilihan Paket", r.get("pilihan_paket", "SKD"))),
                                 str(r.get("kategori", "TWK")),
                                 str(r.get("tingkat_kesulitan", "Basic / Standard")),
                                 str(r.get("pertanyaan", "")),
@@ -313,7 +317,9 @@ def render_admin_operator_workspace(user_info: dict):
 
         with st.expander("➕ Tambah Soal Manual"):
             with st.form("form_add_soal"):
-                cs1, cs2 = st.columns(2)
+                cs0, cs1, cs2 = st.columns(3)
+                with cs0:
+                    s_pkt = st.selectbox("Pilihan Paket", PILIHAN_PAKET_OPTIONS)
                 with cs1:
                     s_kat = st.selectbox("Kategori", ["TWK", "TIU", "TKP", "SKB"])
                 with cs2:
@@ -332,27 +338,28 @@ def render_admin_operator_workspace(user_info: dict):
                 if st.form_submit_button("Simpan Soal", type="primary") and s_tanya:
                     c = get_connection()
                     c.execute(
-                        "INSERT INTO bank_soal (kategori, tingkat_kesulitan, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci, penjelasan) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                        (s_kat, s_tkt, s_tanya, oa, ob, oc, od, oe, kunci, s_penjelasan),
+                        "INSERT INTO bank_soal (pilihan_paket, kategori, tingkat_kesulitan, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci, penjelasan) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (s_pkt, s_kat, s_tkt, s_tanya, oa, ob, oc, od, oe, kunci, s_penjelasan),
                     )
                     commit_and_close(c)
                     st.success("Soal & penjelasan berhasil disimpan ke database!")
                     st.rerun()
 
         conn = get_connection()
-        df_soal = pd.read_sql_query("SELECT id, kategori, tingkat_kesulitan, pertanyaan, kunci, penjelasan FROM bank_soal ORDER BY id DESC", conn)
+        df_soal = pd.read_sql_query("SELECT id, pilihan_paket, kategori, tingkat_kesulitan, pertanyaan, kunci, penjelasan FROM bank_soal ORDER BY id DESC", conn)
         conn.close()
         q, f_tkt = render_search_filter_bar("soal", "Filter Tingkat Kesulitan", TINGKAT_SOAL_OPTIONS)
         if q:
             df_soal = df_soal[df_soal.apply(lambda r: q in str(r.values).lower(), axis=1)]
         if f_tkt != "Semua":
             df_soal = df_soal[df_soal["tingkat_kesulitan"] == f_tkt]
-        render_selectable_grid("soal", df_soal, "id", ["kategori", "tingkat_kesulitan", "pertanyaan", "kunci", "penjelasan"], "bank_soal")
+        render_selectable_grid("soal", df_soal, "id", ["pilihan_paket", "kategori", "tingkat_kesulitan", "pertanyaan", "kunci", "penjelasan"], "bank_soal")
+
     # 4. BERITA & PENGUMUMAN
     with t4:
         st.subheader("📰 Berita & Pengumuman")
         with st.expander("➕ Tambah Berita / Pengumuman"):
-            with st.form("form_add_brt"):
+            with st.form("form_add_berita"):
                 b_judul = st.text_input("Judul")
                 b_kat = st.selectbox("Kategori", ["Berita", "Pengumuman"])
                 b_isi = st.text_area("Isi")

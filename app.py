@@ -256,7 +256,7 @@ elif st.session_state["user_info"] is None:
     ])
 
     with dash_tab_paket:
-        st.subheader("📦 Pilihan Paket Try Out Resmi")
+        st.subheader("📦 Pilihan Paket Try Out Resmi (Tersinkronisasi Database)")
         conn = get_connection()
         df_pkt_pub = pd.read_sql_query(
             "SELECT kode_paket, nama_paket, paket_skd, jumlah_tryout, jumlah_soal, durasi_menit, tingkat_kesulitan, harga FROM paket_tryout",

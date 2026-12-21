@@ -81,6 +81,7 @@ def init_db():
         """
         CREATE TABLE IF NOT EXISTS bank_soal (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
+            pilihan_paket TEXT DEFAULT 'SKD',
             kategori TEXT DEFAULT 'TWK',
             tingkat_kesulitan TEXT DEFAULT 'Basic / Standard',
             pertanyaan TEXT NOT NULL,
@@ -94,6 +95,11 @@ def init_db():
         )
         """
     )
+
+    try:
+        cur.execute("ALTER TABLE bank_soal ADD COLUMN pilihan_paket TEXT DEFAULT 'SKD'")
+    except Exception:
+        pass
 
     try:
         cur.execute("ALTER TABLE bank_soal ADD COLUMN tingkat_kesulitan TEXT DEFAULT 'Basic / Standard'")
