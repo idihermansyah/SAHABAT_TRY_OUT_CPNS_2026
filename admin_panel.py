@@ -185,7 +185,7 @@ def render_admin_operator_workspace(user_info: dict):
     with t3:
         st.subheader("📚 Bank Soal & Impor Excel")
         with st.expander("📤 Impor Soal dari Excel (.xlsx) / CSV"):
-            st.caption("Kolom wajib: `kategori`, `tingkat_kesulitan`, `pertanyaan`, `opsi_a`, `opsi_b`, `opsi_c`, `opsi_d`, `opsi_e`, `kunci`")
+            st.caption("Kolom wajib: `kategori`, `tingkat_kesulitan`, `pertanyaan`, `opsi_a`, `opsi_b`, `opsi_c`, `opsi_d`, `opsi_e`, `kunci`, `penjelasan`")
 
             df_template = pd.DataFrame([
                 {
@@ -198,6 +198,7 @@ def render_admin_operator_workspace(user_info: dict):
                     "opsi_d": "NKRI",
                     "opsi_e": "Sumpah Pemuda",
                     "kunci": "A",
+                    "penjelasan": "Pancasila merupakan dasar negara Indonesia yang tercantum dalam Pembukaan UUD 1945 alinea keempat.",
                 },
                 {
                     "kategori": "TIU",
@@ -209,6 +210,7 @@ def render_admin_operator_workspace(user_info: dict):
                     "opsi_d": "45",
                     "opsi_e": "50",
                     "kunci": "C",
+                    "penjelasan": "Penjumlahan sederhana: 15 + 25 = 40.",
                 },
                 {
                     "kategori": "TKP",
@@ -220,6 +222,7 @@ def render_admin_operator_workspace(user_info: dict):
                     "opsi_d": "Pulang",
                     "opsi_e": "Menyuruh orang lain",
                     "kunci": "B",
+                    "penjelasan": "Mengantre tertib dan membantu lansia mencerminkan nilai pelayanan publik dan empati yang tinggi.",
                 },
             ])
             excel_buffer = io.BytesIO()
@@ -254,7 +257,7 @@ def render_admin_operator_workspace(user_info: dict):
                     inserted = 0
                     for _, r in df_imp.iterrows():
                         c.execute(
-                            "INSERT INTO bank_soal (kategori, tingkat_kesulitan, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                            "INSERT INTO bank_soal (kategori, tingkat_kesulitan, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci, penjelasan) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                             (
                                 str(r.get("kategori", "TWK")),
                                 str(r.get("tingkat_kesulitan", "Basic / Standard")),
@@ -265,6 +268,7 @@ def render_admin_operator_workspace(user_info: dict):
                                 str(r.get("opsi_d", "")),
                                 str(r.get("opsi_e", "")),
                                 str(r.get("kunci", "A")),
+                                str(r.get("penjelasan", r.get("Penjelasan", ""))),
                             ),
                         )
                         inserted += 1
@@ -291,26 +295,26 @@ def render_admin_operator_workspace(user_info: dict):
                     od = st.text_input("Opsi D")
                     oe = st.text_input("Opsi E")
                     kunci = st.selectbox("Kunci", ["A", "B", "C", "D", "E"])
+                s_penjelasan = st.text_area("Penjelasan Jawaban Benar")
                 if st.form_submit_button("Simpan Soal", type="primary") and s_tanya:
                     c = get_connection()
                     c.execute(
-                        "INSERT INTO bank_soal (kategori, tingkat_kesulitan, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                        (s_kat, s_tkt, s_tanya, oa, ob, oc, od, oe, kunci),
+                        "INSERT INTO bank_soal (kategori, tingkat_kesulitan, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci, penjelasan) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (s_kat, s_tkt, s_tanya, oa, ob, oc, od, oe, kunci, s_penjelasan),
                     )
                     commit_and_close(c)
-                    st.success("Soal berhasil disimpan ke database!")
+                    st.success("Soal & penjelasan berhasil disimpan ke database!")
                     st.rerun()
 
         conn = get_connection()
-        df_soal = pd.read_sql_query("SELECT id, kategori, tingkat_kesulitan, pertanyaan, kunci FROM bank_soal ORDER BY id DESC", conn)
+        df_soal = pd.read_sql_query("SELECT id, kategori, tingkat_kesulitan, pertanyaan, kunci, penjelasan FROM bank_soal ORDER BY id DESC", conn)
         conn.close()
         q, f_tkt = render_search_filter_bar("soal", "Filter Tingkat Kesulitan", TINGKAT_SOAL_OPTIONS)
         if q:
             df_soal = df_soal[df_soal.apply(lambda r: q in str(r.values).lower(), axis=1)]
         if f_tkt != "Semua":
             df_soal = df_soal[df_soal["tingkat_kesulitan"] == f_tkt]
-        render_selectable_grid("soal", df_soal, "id", ["kategori", "tingkat_kesulitan", "pertanyaan", "kunci"], "bank_soal")
-
+        render_selectable_grid("soal", df_soal, "id", ["kategori", "tingkat_kesulitan", "pertanyaan", "kunci", "penjelasan"], "bank_soal")
     # 4. BERITA & PENGUMUMAN
     with t4:
         st.subheader("📰 Berita & Pengumuman")

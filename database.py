@@ -77,13 +77,19 @@ def init_db():
             opsi_c TEXT NOT NULL,
             opsi_d TEXT NOT NULL,
             opsi_e TEXT NOT NULL,
-            kunci TEXT DEFAULT 'A'
+            kunci TEXT DEFAULT 'A',
+            penjelasan TEXT DEFAULT ''
         )
         """
     )
 
     try:
         cur.execute("ALTER TABLE bank_soal ADD COLUMN tingkat_kesulitan TEXT DEFAULT 'Basic / Standard'")
+    except Exception:
+        pass
+
+    try:
+        cur.execute("ALTER TABLE bank_soal ADD COLUMN penjelasan TEXT DEFAULT ''")
     except Exception:
         pass
 
@@ -161,16 +167,16 @@ def init_db():
     # Seed Data Bank Soal (Basic / Standard, Intermediate, HOTS & FR)
     if cur.execute("SELECT COUNT(*) FROM bank_soal").fetchone()[0] == 0:
         sample_soal = [
-            ("TWK", "Basic / Standard", "Pancasila sebagai dasar negara Indonesia tercantum secara resmi dalam Pembukaan UUD 1945 alinea ke...", "Pertama", "Kedua", "Ketiga", "Keempat", "Kelima", "D"),
-            ("TIU", "Basic / Standard", "Jika 2x + 6 = 18, maka nilai x adalah...", "4", "5", "6", "7", "8", "C"),
-            ("TKP", "Basic / Standard", "Saat rekan kerja kesulitan menyelesaikan tugas mendekati tenggat waktu, sikap Anda adalah...", "Mengabaikan", "Membantu setelah tugas sendiri selesai", "Melaporkan ke atasan", "Menyuruh orang lain", "Meminta libur", "B"),
-            ("TWK", "Intermediate", "Semboyan Bhinneka Tunggal Ika diambil dari kitab...", "Negarakertagama", "Sutasoma", "Arjunawiwaha", "Pararaton", "Bharatayuddha", "B"),
-            ("TIU", "Intermediate", "Deret angka: 2, 4, 8, 16, ... angka selanjutnya adalah...", "20", "24", "30", "32", "36", "D"),
-            ("TWK", "HOTS & FR", "Implementasi nilai bela negara bagi ASN di era transformasi digital tercermin paling tepat pada sikap...", "Mengunggah dokumen rahasia", "Menjaga keamanan data negara & menangkal hoaks", "Mengabaikan sistem digital", "Menggunakan perangkat tidak resmi", "Menunda layanan publik", "B"),
-            ("TIU", "HOTS & FR", "Sebuah proyek selesai dalam 12 hari oleh 8 pekerja. Jika pekerjaan harus selesai dalam 6 hari, tambahan pekerja yang dibutuhkan adalah...", "4 orang", "6 orang", "8 orang", "10 orang", "16 orang", "C"),
+            ("TWK", "Basic / Standard", "Pancasila sebagai dasar negara Indonesia tercantum secara resmi dalam Pembukaan UUD 1945 alinea ke...", "Pertama", "Kedua", "Ketiga", "Keempat", "Kelima", "D", "Alinea keempat Pembukaan UUD 1945 memuat tujuan negara, bentuk negara, serta rumusan dasar negara Pancasila."),
+            ("TIU", "Basic / Standard", "Jika 2x + 6 = 18, maka nilai x adalah...", "4", "5", "6", "7", "8", "C", "2x = 18 - 6 = 12, sehingga x = 12 / 2 = 6."),
+            ("TKP", "Basic / Standard", "Saat rekan kerja kesulitan menyelesaikan tugas mendekati tenggat waktu, sikap Anda adalah...", "Mengabaikan", "Membantu setelah tugas sendiri selesai", "Melaporkan ke atasan", "Menyuruh orang lain", "Meminta libur", "B", "Menunjukkan sikap kolaboratif dan jejaring kerja yang baik tanpa mengorbankan tanggung jawab utama sendiri."),
+            ("TWK", "Intermediate", "Semboyan Bhinneka Tunggal Ika diambil dari kitab...", "Negarakertagama", "Sutasoma", "Arjunawiwaha", "Pararaton", "Bharatayuddha", "B", "Semboyan Bhinneka Tunggal Ika berasal dari Kakawin Sutasoma karya Mpu Tantular pada masa Kerajaan Majapahit."),
+            ("TIU", "Intermediate", "Deret angka: 2, 4, 8, 16, ... angka selanjutnya adalah...", "20", "24", "30", "32", "36", "D", "Pola deret dikalikan 2 pada setiap langkah: 16 x 2 = 32."),
+            ("TWK", "HOTS & FR", "Implementasi nilai bela negara bagi ASN di era transformasi digital tercermin paling tepat pada sikap...", "Mengunggah dokumen rahasia", "Menjaga keamanan data negara & menangkal hoaks", "Mengabaikan sistem digital", "Menggunakan perangkat tidak resmi", "Menunda layanan publik", "B", "Menjaga kerahasiaan data negara dan menangkal disinformasi merupakan wujud bela negara di ruang siber."),
+            ("TIU", "HOTS & FR", "Sebuah proyek selesai dalam 12 hari oleh 8 pekerja. Jika pekerjaan harus selesai dalam 6 hari, tambahan pekerja yang dibutuhkan adalah...", "4 orang", "6 orang", "8 orang", "10 orang", "16 orang", "C", "Perbandingan berbalik nilai: (12 x 8) / 6 = 16 pekerja total. Tambahan pekerja = 16 - 8 = 8 orang."),
         ]
         cur.executemany(
-            "INSERT INTO bank_soal (kategori, tingkat_kesulitan, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO bank_soal (kategori, tingkat_kesulitan, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci, penjelasan) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             sample_soal,
         )
 
@@ -326,14 +332,14 @@ def fetch_exam_questions(target_count: int = 110, exclude_ids: list = None, ting
     conn = get_connection()
     if tingkat:
         rows = conn.execute(
-            "SELECT id, kategori, tingkat_kesulitan, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci FROM bank_soal WHERE tingkat_kesulitan = ? ORDER BY RANDOM()",
+            "SELECT id, kategori, tingkat_kesulitan, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci, penjelasan FROM bank_soal WHERE tingkat_kesulitan = ? ORDER BY RANDOM()",
             (tingkat,),
         ).fetchall()
     else:
         rows = []
     if not rows:
         rows = conn.execute(
-            "SELECT id, kategori, tingkat_kesulitan, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci FROM bank_soal ORDER BY RANDOM()"
+            "SELECT id, kategori, tingkat_kesulitan, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci, penjelasan FROM bank_soal ORDER BY RANDOM()"
         ).fetchall()
     conn.close()
 
@@ -347,6 +353,7 @@ def fetch_exam_questions(target_count: int = 110, exclude_ids: list = None, ting
                 "pertanyaan": f"Soal Try Out CAT BKN nomor {i} (tambahkan soal melalui menu Bank Soal Admin).",
                 "opsi": ["A. Pilihan A", "B. Pilihan B", "C. Pilihan C", "D. Pilihan D", "E. Pilihan E"],
                 "kunci": "A",
+                "penjelasan": "Belum ada penjelasan. Tambahkan penjelasan melalui menu Bank Soal Admin.",
             }
             for i in range(1, target_count + 1)
         ]
@@ -375,6 +382,7 @@ def fetch_exam_questions(target_count: int = 110, exclude_ids: list = None, ting
                 f"E. {q['opsi_e']}",
             ],
             "kunci": q["kunci"],
+            "penjelasan": q.get("penjelasan") or "Pembahasan belum ditambahkan untuk soal ini.",
         })
     return exam_list
 

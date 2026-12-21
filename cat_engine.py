@@ -312,6 +312,16 @@ def render_cat_exam_interface(title: str, questions: list, duration_minutes: int
                     for m in item["materi"]:
                         st.markdown(f"- {m}")
 
+        # --- PEMBAHASAN / PENJELASAN JAWABAN BENAR ---
+        with st.expander("📖 Pembahasan & Penjelasan Jawaban Benar", expanded=False):
+            for i, item in enumerate(questions):
+                user_ans = st.session_state[ans_key].get(i, "Belum dijawab")
+                is_right = user_ans.startswith(f"{item['kunci']}.")
+                status_icon = "✅" if is_right else "❌"
+                st.markdown(f"**{status_icon} Soal {i + 1} ({item.get('kategori', 'SKD')})** — {item['pertanyaan']}")
+                st.caption(f"Jawaban Anda: **{user_ans}** | Kunci Benar: **{item['kunci']}**")
+                st.info(f"💡 **Penjelasan:** {item.get('penjelasan') or 'Pembahasan belum ditambahkan.'}")
+
         st.markdown("---")
         if st.button("🔄 Mulai Try Out Baru", type="primary", use_container_width=True, key=f"{session_prefix}_restart"):
             prev_ids_key = f"{session_prefix}_used_ids"
