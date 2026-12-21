@@ -82,7 +82,6 @@ def init_db():
         """
     )
 
-    # Migrasi aman untuk database lama agar kolom tingkat_kesulitan selalu tersedia
     try:
         cur.execute("ALTER TABLE bank_soal ADD COLUMN tingkat_kesulitan TEXT DEFAULT 'Basic / Standard'")
     except Exception:
