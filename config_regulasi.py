@@ -1,4 +1,4 @@
-"""Konfigurasi Visual, Tipografi, dan Regulasi CAT BKN 2026."""
+"""Konfigurasi Visual, Tipografi, Pembayaran, dan Regulasi CAT BKN 2026."""
 
 APP_TITLE = "Sahabat Try Out CPNS 2026"
 APP_SUBTITLE = "Platform Simulasi CAT BKN Multi-Role • Super Elegan & Terintegrasi Database"
@@ -28,3 +28,12 @@ DEFAULT_ROLES = [
     "Operator",
     "Admin",
 ]
+
+PAYMENT_CONFIG = {
+    "wa_number": "6285768229932",
+    "wa_display": "0857-6822-9932",
+    "rekening": [
+        {"bank": "BRI", "nomor": "5733 0102 0163 535", "atas_nama": "Idi Hermansyah"},
+        {"bank": "BSI", "nomor": "1171168879", "atas_nama": "Idi Hermansyah"},
+    ],
+}

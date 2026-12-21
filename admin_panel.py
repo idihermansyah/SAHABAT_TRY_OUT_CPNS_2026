@@ -137,19 +137,23 @@ def render_admin_operator_workspace(user_info: dict):
             with st.form("form_add_paket"):
                 p_kode = st.text_input("Kode Paket", placeholder="PKT-SKD-NEW")
                 p_nama = st.text_input("Nama Paket")
+                p_to = st.number_input("Jumlah Try Out", min_value=1, max_value=100, value=5)
                 p_jml = st.number_input("Jumlah Soal", min_value=5, max_value=200, value=110)
                 p_dur = st.number_input("Durasi (Menit)", min_value=5, max_value=180, value=100)
                 p_hrg = st.number_input("Harga (Rp)", min_value=0, value=49000, step=1000)
                 if st.form_submit_button("Simpan Paket", type="primary"):
                     if p_kode and p_nama:
                         c = get_connection()
-                        c.execute("INSERT OR REPLACE INTO paket_tryout (kode_paket, nama_paket, jumlah_soal, durasi_menit, harga) VALUES (?, ?, ?, ?, ?)", (p_kode.strip(), p_nama.strip(), int(p_jml), int(p_dur), int(p_hrg)))
+                        c.execute(
+                            "INSERT OR REPLACE INTO paket_tryout (kode_paket, nama_paket, jumlah_tryout, jumlah_soal, durasi_menit, harga) VALUES (?, ?, ?, ?, ?, ?)",
+                            (p_kode.strip(), p_nama.strip(), int(p_to), int(p_jml), int(p_dur), int(p_hrg)),
+                        )
                         commit_and_close(c)
                         st.success("Paket tersimpan ke database!")
                         st.rerun()
 
         conn = get_connection()
-        df_pkt = pd.read_sql_query("SELECT id, kode_paket, nama_paket, jumlah_soal, durasi_menit, harga FROM paket_tryout ORDER BY id DESC", conn)
+        df_pkt = pd.read_sql_query("SELECT id, kode_paket, nama_paket, jumlah_tryout, jumlah_soal, durasi_menit, harga FROM paket_tryout ORDER BY id DESC", conn)
         conn.close()
         q, _ = render_search_filter_bar("pkt", "Filter", [])
         if q:
@@ -157,27 +161,33 @@ def render_admin_operator_workspace(user_info: dict):
 
         def edit_paket(row):
             with st.form(f"form_edit_pkt_{row['id']}"):
+                e_kode = st.text_input("Kode Paket", value=row["kode_paket"])
                 e_nama = st.text_input("Nama Paket", value=row["nama_paket"])
+                e_to = st.number_input("Jumlah Try Out", min_value=1, max_value=100, value=int(row.get("jumlah_tryout", 1) or 1))
                 e_jml = st.number_input("Jumlah Soal", min_value=5, max_value=200, value=int(row["jumlah_soal"]))
                 e_dur = st.number_input("Durasi (Menit)", min_value=5, max_value=180, value=int(row["durasi_menit"]))
-                e_hrg = st.number_input("Harga", min_value=0, value=int(row["harga"]))
+                e_hrg = st.number_input("Harga (Rp)", min_value=0, value=int(row["harga"]))
                 if st.form_submit_button("💾 Simpan Paket", type="primary"):
                     c = get_connection()
-                    c.execute("UPDATE paket_tryout SET nama_paket=?, jumlah_soal=?, durasi_menit=?, harga=? WHERE id=?", (e_nama, int(e_jml), int(e_dur), int(e_hrg), int(row["id"])))
+                    c.execute(
+                        "UPDATE paket_tryout SET kode_paket=?, nama_paket=?, jumlah_tryout=?, jumlah_soal=?, durasi_menit=?, harga=? WHERE id=?",
+                        (e_kode.strip(), e_nama.strip(), int(e_to), int(e_jml), int(e_dur), int(e_hrg), int(row["id"])),
+                    )
                     commit_and_close(c)
                     st.session_state["pkt_editing_id"] = None
                     st.rerun()
 
-        render_selectable_grid("pkt", df_pkt, "id", ["kode_paket", "nama_paket", "jumlah_soal", "durasi_menit", "harga"], "paket_tryout", edit_paket)
+        render_selectable_grid("pkt", df_pkt, "id", ["kode_paket", "nama_paket", "jumlah_tryout", "jumlah_soal", "durasi_menit", "harga"], "paket_tryout", edit_paket)
 
     # 3. BANK SOAL & IMPOR EXCEL
     with t3:
         st.subheader("📚 Bank Soal & Impor Excel")
-        with st.expander("📤 Impor Soal dari Excel / CSV (Langsung Tersimpan ke DB)"):
-            uploaded_file = st.file_uploader("Unggah file .xlsx atau .csv (kolom: kategori, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci)", type=["xlsx", "csv"], key="upload_bank_soal")
-            if uploaded_file is not None and st.button("🚀 Impor & Simpan ke Database", type="primary", key="btn_import_soal"):
+        with st.expander("📤 Impor Soal dari Excel (.xlsx) / CSV"):
+            st.caption("Kolom wajib: `kategori`, `pertanyaan`, `opsi_a`, `opsi_b`, `opsi_c`, `opsi_d`, `opsi_e`, `kunci`")
+            up_file = st.file_uploader("Unggah berkas soal", type=["xlsx", "csv"], key="uploader_bank_soal")
+            if up_file is not None and st.button("🚀 Impor ke Database SQLite", type="primary"):
                 try:
-                    df_imp = pd.read_excel(uploaded_file) if uploaded_file.name.endswith(".xlsx") else pd.read_csv(uploaded_file)
+                    df_imp = pd.read_csv(up_file) if up_file.name.endswith(".csv") else pd.read_excel(up_file)
                     c = get_connection()
                     inserted = 0
                     for _, r in df_imp.iterrows():

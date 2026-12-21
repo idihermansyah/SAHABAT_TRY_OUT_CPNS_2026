@@ -1,9 +1,10 @@
 """Aplikasi Utama Sahabat Try Out CPNS 2026 — Dashboard Publik, Member & Admin."""
 
+import urllib.parse
 import pandas as pd
 import streamlit as st
 
-from config_regulasi import APP_TITLE, APP_SUBTITLE
+from config_regulasi import APP_TITLE, APP_SUBTITLE, PAYMENT_CONFIG
 from database import (
     init_db,
     get_connection,
@@ -27,8 +28,47 @@ inject_premium_css()
 if "user_info" not in st.session_state:
     st.session_state["user_info"] = None
 
+if "public_auth_view" not in st.session_state:
+    st.session_state["public_auth_view"] = "login"
+
 # Deteksi URL Khusus Admin (?admin=true)
 is_admin_portal = str(st.query_params.get("admin", "")).lower() in ("true", "1", "yes")
+
+# Top Navigation Bar di atas banner (Khusus halaman publik sebelum login)
+if st.session_state["user_info"] is None and not is_admin_portal:
+    nav_brand, nav_btn1, nav_btn2, nav_btn3 = st.columns([3.5, 1.35, 1.65, 1.45])
+    with nav_brand:
+        st.markdown(
+            f"<div style='font-family: Plus Jakarta Sans, sans-serif; font-weight:800; font-size:1.15rem; color:#0A192F; padding-top:0.35rem;'>🎯 {APP_TITLE}</div>",
+            unsafe_allow_html=True,
+        )
+    with nav_btn1:
+        if st.button(
+            "🔐 Masuk Akun",
+            type="primary" if st.session_state["public_auth_view"] == "login" else "secondary",
+            use_container_width=True,
+            key="top_nav_login",
+        ):
+            st.session_state["public_auth_view"] = "login"
+            st.rerun()
+    with nav_btn2:
+        if st.button(
+            "📝 Daftar Member Baru",
+            type="primary" if st.session_state["public_auth_view"] == "register" else "secondary",
+            use_container_width=True,
+            key="top_nav_register",
+        ):
+            st.session_state["public_auth_view"] = "register"
+            st.rerun()
+    with nav_btn3:
+        if st.button(
+            "🔑 Lupa Password",
+            type="primary" if st.session_state["public_auth_view"] == "forgot" else "secondary",
+            use_container_width=True,
+            key="top_nav_forgot",
+        ):
+            st.session_state["public_auth_view"] = "forgot"
+            st.rerun()
 
 render_hero(
     f"{APP_TITLE} — Portal Admin" if is_admin_portal else APP_TITLE,
@@ -67,13 +107,10 @@ if st.session_state["user_info"] is None and is_admin_portal:
 elif st.session_state["user_info"] is None:
     _, col_center, _ = st.columns([1, 2.2, 1])
     with col_center:
-        tab_login, tab_register, tab_forgot = st.tabs([
-            "🔐 Masuk Akun",
-            "📝 Daftar Member Baru",
-            "🔑 Lupa Password",
-        ])
+        active_view = st.session_state.get("public_auth_view", "login")
 
-        with tab_login:
+        if active_view == "login":
+            st.subheader("🔐 Masuk Akun")
             with st.form("form_login"):
                 l_email = st.text_input("Email", placeholder="nama@email.com")
                 l_pass = st.text_input("Kata Sandi", type="password", placeholder="Masukkan kata sandi")
@@ -86,11 +123,21 @@ elif st.session_state["user_info"] is None:
                     else:
                         st.error("Email atau kata sandi tidak ditemukan di database.")
 
-        with tab_register:
+        elif active_view == "register":
+            st.subheader("📝 Daftar Member Baru")
+            st.info(
+                f"💳 **Kontribusi Pengembangan Sistem (Paket Premium / Gold)**\n\n"
+                f"• **BRI:** `5733 0102 0163 535` a.n. **Idi Hermansyah**\n"
+                f"• **BSI:** `1171168879` a.n. **Idi Hermansyah**\n\n"
+                f"📲 **Wajib Verifikasi Via WhatsApp:** `{PAYMENT_CONFIG['wa_display']}`"
+            )
             conn = get_connection()
-            df_pkt_opt = pd.read_sql_query("SELECT kode_paket, nama_paket FROM paket_tryout", conn)
+            df_pkt_opt = pd.read_sql_query("SELECT kode_paket, nama_paket, harga FROM paket_tryout", conn)
             conn.close()
-            opsi_pkt = [f"{r['kode_paket']} — {r['nama_paket']}" for _, r in df_pkt_opt.iterrows()] or ["PKT-SKD-110 — SKD Reguler"]
+            opsi_pkt = [
+                f"{r['kode_paket']} — {r['nama_paket']} (Rp {int(r['harga']):,})"
+                for _, r in df_pkt_opt.iterrows()
+            ] or ["PKT-SKD-110 — SKD Reguler (Rp 49,000)"]
             with st.form("form_register"):
                 r_nama = st.text_input("Nama Lengkap")
                 r_email = st.text_input("Email Aktif")
@@ -101,10 +148,22 @@ elif st.session_state["user_info"] is None:
                     ok, msg = register_member(r_nama, r_email, r_pass, kode_pilih)
                     if ok:
                         st.success(msg)
+                        pesan_wa = urllib.parse.quote(
+                            f"Halo Admin Sahabat Try Out CPNS, saya ingin verifikasi akun Member:\n"
+                            f"Nama: {r_nama}\nEmail: {r_email}\nPaket: {r_pkt}"
+                        )
+                        wa_url = f"https://wa.me/{PAYMENT_CONFIG['wa_number']}?text={pesan_wa}"
+                        st.link_button(
+                            f"📲 Verifikasi Sekarang Via WhatsApp ({PAYMENT_CONFIG['wa_display']})",
+                            wa_url,
+                            type="primary",
+                            use_container_width=True,
+                        )
                     else:
                         st.error(msg)
 
-        with tab_forgot:
+        elif active_view == "forgot":
+            st.subheader("🔑 Lupa Password")
             st.write("Masukkan email terdaftar untuk membuat kode OTP reset kata sandi.")
             with st.form("form_request_otp"):
                 fp_email = st.text_input("Email Terdaftar", placeholder="nama@email.com")
@@ -133,7 +192,7 @@ elif st.session_state["user_info"] is None:
     with dash_tab_paket:
         st.subheader("📦 Pilihan Paket Try Out Resmi (Tersinkronisasi Database)")
         conn = get_connection()
-        df_pkt_pub = pd.read_sql_query("SELECT kode_paket, nama_paket, jumlah_soal, durasi_menit, harga FROM paket_tryout", conn)
+        df_pkt_pub = pd.read_sql_query("SELECT kode_paket, nama_paket, jumlah_tryout, jumlah_soal, durasi_menit, harga FROM paket_tryout", conn)
         conn.close()
         if df_pkt_pub.empty:
             st.info("Belum ada paket aktif di database.")
@@ -146,7 +205,7 @@ elif st.session_state["user_info"] is None:
                         <div style="border:1px solid #E2E8F0; border-top:4px solid #4F46E5; border-radius:12px; padding:1rem; margin-bottom:0.8rem; background:#FFFFFF;">
                             <div style="font-weight:800; color:#0A192F; font-size:1.05rem;">{r['nama_paket']}</div>
                             <div style="color:#4F46E5; font-size:0.85rem; margin:0.2rem 0;">Kode: {r['kode_paket']}</div>
-                            <div style="color:#334155; font-size:0.9rem;">📝 {r['jumlah_soal']} Butir • ⏱️ {r['durasi_menit']} Menit</div>
+                            <div style="color:#334155; font-size:0.9rem;">📚 {r['jumlah_tryout']}x Try Out • 📝 {r['jumlah_soal']} Butir • ⏱️ {r['durasi_menit']} Menit</div>
                             <div style="font-weight:700; color:#0D9488; margin-top:0.5rem;">Rp {int(r['harga']):,}</div>
                         </div>
                         """,
@@ -223,7 +282,7 @@ else:
         detail_pkt = get_paket_detail(kode_pkt)
         st.info(
             f"📦 Paket Aktif Anda: **{detail_pkt['nama_paket']}** (`{detail_pkt['kode_paket']}`) — "
-            f"**{detail_pkt['jumlah_soal']} Butir** | **{detail_pkt['durasi_menit']} Menit**"
+            f"**{detail_pkt.get('jumlah_tryout', 1)}x Try Out** | **{detail_pkt['jumlah_soal']} Butir** | **{detail_pkt['durasi_menit']} Menit**"
         )
         soal_paket = fetch_exam_questions(target_count=int(detail_pkt["jumlah_soal"]))
         render_cat_exam_interface(

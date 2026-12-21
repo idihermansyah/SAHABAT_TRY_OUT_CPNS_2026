@@ -52,12 +52,19 @@ def init_db():
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             kode_paket TEXT UNIQUE NOT NULL,
             nama_paket TEXT NOT NULL,
+            jumlah_tryout INTEGER DEFAULT 1,
             jumlah_soal INTEGER DEFAULT 110,
             durasi_menit INTEGER DEFAULT 100,
             harga INTEGER DEFAULT 0
         )
         """
     )
+
+    # Migrasi aman untuk database lama agar kolom jumlah_tryout selalu tersedia
+    try:
+        cur.execute("ALTER TABLE paket_tryout ADD COLUMN jumlah_tryout INTEGER DEFAULT 1")
+    except Exception:
+        pass
 
     cur.execute(
         """
@@ -112,11 +119,11 @@ def init_db():
     # Seed Data Paket Try Out
     if cur.execute("SELECT COUNT(*) FROM paket_tryout").fetchone()[0] == 0:
         cur.executemany(
-            "INSERT INTO paket_tryout (kode_paket, nama_paket, jumlah_soal, durasi_menit, harga) VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO paket_tryout (kode_paket, nama_paket, jumlah_tryout, jumlah_soal, durasi_menit, harga) VALUES (?, ?, ?, ?, ?, ?)",
             [
-                ("PKT-SKD-110", "SKD 110 Butir Reguler", 110, 100, 49000),
-                ("PKT-GOLD-210", "SKD & SKB Gold Lengkap", 110, 100, 99000),
-                ("PKT-KILAT-10", "Simulasi Kilat CAT SKD", 10, 10, 0),
+                ("PKT-SKD-110", "SKD 110 Butir Reguler", 5, 110, 100, 49000),
+                ("PKT-GOLD-210", "SKD & SKB Gold Lengkap", 10, 110, 100, 99000),
+                ("PKT-KILAT-10", "Simulasi Kilat CAT SKD", 1, 10, 10, 0),
             ],
         )
 
@@ -287,11 +294,11 @@ def verify_otp_reset_password(email: str, otp: str, password_baru: str) -> bool:
 
 
 def get_paket_detail(kode_paket: str) -> dict:
-    """Mengambil konfigurasi jumlah soal & durasi dari tabel paket_tryout."""
+    """Mengambil konfigurasi jumlah try out, jumlah soal & durasi dari tabel paket_tryout."""
     init_db()
     conn = get_connection()
     row = conn.execute(
-        "SELECT kode_paket, nama_paket, jumlah_soal, durasi_menit, harga FROM paket_tryout WHERE kode_paket = ?",
+        "SELECT kode_paket, nama_paket, jumlah_tryout, jumlah_soal, durasi_menit, harga FROM paket_tryout WHERE kode_paket = ?",
         (kode_paket,),
     ).fetchone()
     conn.close()
@@ -300,6 +307,7 @@ def get_paket_detail(kode_paket: str) -> dict:
     return {
         "kode_paket": kode_paket,
         "nama_paket": "SKD 110 Butir (Default)",
+        "jumlah_tryout": 1,
         "jumlah_soal": 110,
         "durasi_menit": 100,
         "harga": 0,
