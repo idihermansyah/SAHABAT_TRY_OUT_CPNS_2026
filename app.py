@@ -72,7 +72,7 @@ if st.session_state["user_info"] is None and not is_admin_portal:
 render_hero(
     f"{APP_TITLE} — Portal Admin" if is_admin_portal else APP_TITLE,
     "Akses Khusus Administrator & Operator Sistem" if is_admin_portal else APP_SUBTITLE,
-    badge="PORTAL ADMIN KHUSUS" if is_admin_portal else "MULTI-ROLE UI • TERINTEGRASI DATABASE",
+    badge="PORTAL ADMIN KHUSUS" if is_admin_portal else "MULTI-ROLE UI",
 )
 
 # ==============================================================================
@@ -104,7 +104,7 @@ if st.session_state["user_info"] is None and is_admin_portal:
 # HALAMAN DASHBOARD PUBLIK (SEBELUM LOGIN)
 # ==============================================================================
 elif st.session_state["user_info"] is None:
-    # --- STATISTIK & VISUALISASI DATA REAL-TIME (TERINTEGRASI DATABASE) ---
+    # --- STATISTIK & VISUALISASI DATA REAL-TIME ---
     conn_stat = get_connection()
     jml_selesai_to = conn_stat.execute("SELECT COUNT(*) FROM riwayat_ujian").fetchone()[0]
     jml_member_all = conn_stat.execute("SELECT COUNT(*) FROM users WHERE role NOT IN ('Admin', 'Operator')").fetchone()[0]
@@ -256,9 +256,12 @@ elif st.session_state["user_info"] is None:
     ])
 
     with dash_tab_paket:
-        st.subheader("📦 Pilihan Paket Try Out Resmi (Tersinkronisasi Database)")
+        st.subheader("📦 Pilihan Paket Try Out Resmi")
         conn = get_connection()
-        df_pkt_pub = pd.read_sql_query("SELECT kode_paket, nama_paket, jumlah_tryout, jumlah_soal, durasi_menit, harga FROM paket_tryout", conn)
+        df_pkt_pub = pd.read_sql_query(
+            "SELECT kode_paket, nama_paket, paket_skd, jumlah_tryout, jumlah_soal, durasi_menit, tingkat_kesulitan, harga FROM paket_tryout",
+            conn,
+        )
         conn.close()
         if df_pkt_pub.empty:
             st.info("Belum ada paket aktif di database.")
@@ -270,8 +273,9 @@ elif st.session_state["user_info"] is None:
                         f"""
                         <div style="border:1px solid #E2E8F0; border-top:4px solid #4F46E5; border-radius:12px; padding:1rem; margin-bottom:0.8rem; background:#FFFFFF;">
                             <div style="font-weight:800; color:#0A192F; font-size:1.05rem;">{r['nama_paket']}</div>
-                            <div style="color:#4F46E5; font-size:0.85rem; margin:0.2rem 0;">Kode: {r['kode_paket']}</div>
+                            <div style="color:#4F46E5; font-size:0.85rem; margin:0.2rem 0;">Kode: {r['kode_paket']} • {r.get('paket_skd', 'SKD 110 Butir')}</div>
                             <div style="color:#334155; font-size:0.9rem;">📚 {r['jumlah_tryout']}x Try Out • 📝 {r['jumlah_soal']} Butir • ⏱️ {r['durasi_menit']} Menit</div>
+                            <div style="color:#F59E0B; font-size:0.82rem; font-weight:700; margin-top:0.25rem;">🎯 Tingkat: {r.get('tingkat_kesulitan', 'Intermediate')}</div>
                             <div style="font-weight:700; color:#0D9488; margin-top:0.5rem;">Rp {int(r['harga']):,}</div>
                         </div>
                         """,
@@ -358,9 +362,11 @@ else:
     elif menu == "🎯 Ruang Try Out Member — SKD 110 Butir":
         kode_pkt = user.get("kode_paket_terpilih", "PKT-SKD-110")
         detail_pkt = get_paket_detail(kode_pkt)
-        tingkat_member = "HOTS & FR" if "GOLD" in kode_pkt.upper() or "GOLD" in str(user.get("role", "")).upper() else "Intermediate"
+        tingkat_member = detail_pkt.get("tingkat_kesulitan") or (
+            "HOTS & FR" if "GOLD" in kode_pkt.upper() or "GOLD" in str(user.get("role", "")).upper() else "Intermediate"
+        )
         st.info(
-            f"📦 Paket Aktif Anda: **{detail_pkt['nama_paket']}** (`{detail_pkt['kode_paket']}`) — "
+            f"📦 Paket Aktif Anda: **{detail_pkt['nama_paket']}** (`{detail_pkt['kode_paket']}` • **{detail_pkt.get('paket_skd', 'Ruang Try Out Member — SKD 110 Butir')}**) — "
             f"Tingkat Soal: **{tingkat_member}** | **{detail_pkt.get('jumlah_tryout', 1)}x Try Out** | "
             f"**{detail_pkt['jumlah_soal']} Butir** | **{detail_pkt['durasi_menit']} Menit**"
         )

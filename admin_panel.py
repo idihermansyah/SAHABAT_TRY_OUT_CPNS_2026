@@ -3,7 +3,7 @@
 import io
 import pandas as pd
 import streamlit as st
-from config_regulasi import TINGKAT_SOAL_OPTIONS
+from config_regulasi import TINGKAT_SOAL_OPTIONS, PILIHAN_PAKET_OPTIONS
 from database import get_connection, commit_and_close
 
 
@@ -135,51 +135,84 @@ def render_admin_operator_workspace(user_info: dict):
     # 2. PENGATURAN PAKET TRY OUT
     with t2:
         st.subheader("📦 Pengaturan Paket Try Out")
+        st.caption("Kelola paket untuk **Ruang Try Out Member — SKD 110 Butir** beserta pilihan jenis paket & tingkat kesulitan soalnya.")
         with st.expander("➕ Tambah Paket Try Out Baru"):
             with st.form("form_add_paket"):
-                p_kode = st.text_input("Kode Paket", placeholder="PKT-SKD-NEW")
-                p_nama = st.text_input("Nama Paket")
-                p_to = st.number_input("Jumlah Try Out", min_value=1, max_value=100, value=5)
-                p_jml = st.number_input("Jumlah Soal", min_value=5, max_value=200, value=110)
-                p_dur = st.number_input("Durasi (Menit)", min_value=5, max_value=180, value=100)
-                p_hrg = st.number_input("Harga (Rp)", min_value=0, value=49000, step=1000)
+                cp1, cp2 = st.columns(2)
+                with cp1:
+                    p_kode = st.text_input("Kode Paket", placeholder="PKT-SKD-NEW")
+                    p_nama = st.text_input("Nama Paket", placeholder="SKD 110 Butir Premium")
+                    p_skd = st.selectbox("Pilihan Paket", PILIHAN_PAKET_OPTIONS, index=0)
+                    p_tkt = st.selectbox("Tingkat Kesulitan", TINGKAT_SOAL_OPTIONS, index=1)
+                with cp2:
+                    p_to = st.number_input("Jumlah Try Out", min_value=1, max_value=100, value=5)
+                    p_jml = st.number_input("Jumlah Soal", min_value=5, max_value=200, value=110)
+                    p_dur = st.number_input("Durasi (Menit)", min_value=5, max_value=180, value=100)
+                    p_hrg = st.number_input("Harga (Rp)", min_value=0, value=49000, step=1000)
                 if st.form_submit_button("Simpan Paket", type="primary"):
                     if p_kode and p_nama:
                         c = get_connection()
                         c.execute(
-                            "INSERT OR REPLACE INTO paket_tryout (kode_paket, nama_paket, jumlah_tryout, jumlah_soal, durasi_menit, harga) VALUES (?, ?, ?, ?, ?, ?)",
-                            (p_kode.strip(), p_nama.strip(), int(p_to), int(p_jml), int(p_dur), int(p_hrg)),
+                            "INSERT OR REPLACE INTO paket_tryout (kode_paket, nama_paket, paket_skd, jumlah_tryout, jumlah_soal, durasi_menit, tingkat_kesulitan, harga) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                            (p_kode.strip(), p_nama.strip(), p_skd, int(p_to), int(p_jml), int(p_dur), p_tkt, int(p_hrg)),
                         )
                         commit_and_close(c)
                         st.success("Paket tersimpan ke database!")
                         st.rerun()
 
         conn = get_connection()
-        df_pkt = pd.read_sql_query("SELECT id, kode_paket, nama_paket, jumlah_tryout, jumlah_soal, durasi_menit, harga FROM paket_tryout ORDER BY id DESC", conn)
+        df_pkt = pd.read_sql_query(
+            "SELECT id, kode_paket, nama_paket, paket_skd, jumlah_tryout, jumlah_soal, durasi_menit, tingkat_kesulitan, harga FROM paket_tryout ORDER BY id DESC",
+            conn,
+        )
         conn.close()
-        q, _ = render_search_filter_bar("pkt", "Filter", [])
+        q, f_ptkt = render_search_filter_bar("pkt", "Filter Tingkat Kesulitan", TINGKAT_SOAL_OPTIONS)
         if q:
             df_pkt = df_pkt[df_pkt.apply(lambda r: q in str(r.values).lower(), axis=1)]
+        if f_ptkt != "Semua":
+            df_pkt = df_pkt[df_pkt["tingkat_kesulitan"] == f_ptkt]
 
         def edit_paket(row):
             with st.form(f"form_edit_pkt_{row['id']}"):
-                e_kode = st.text_input("Kode Paket", value=row["kode_paket"])
-                e_nama = st.text_input("Nama Paket", value=row["nama_paket"])
-                e_to = st.number_input("Jumlah Try Out", min_value=1, max_value=100, value=int(row.get("jumlah_tryout", 1) or 1))
-                e_jml = st.number_input("Jumlah Soal", min_value=5, max_value=200, value=int(row["jumlah_soal"]))
-                e_dur = st.number_input("Durasi (Menit)", min_value=5, max_value=180, value=int(row["durasi_menit"]))
-                e_hrg = st.number_input("Harga (Rp)", min_value=0, value=int(row["harga"]))
+                ec1, ec2 = st.columns(2)
+                with ec1:
+                    e_kode = st.text_input("Kode Paket", value=row["kode_paket"])
+                    e_nama = st.text_input("Nama Paket", value=row["nama_paket"])
+                    cur_skd = row.get("paket_skd") or "SKD"
+                    e_skd = st.selectbox(
+                        "Pilihan Paket",
+                        PILIHAN_PAKET_OPTIONS,
+                        index=PILIHAN_PAKET_OPTIONS.index(cur_skd) if cur_skd in PILIHAN_PAKET_OPTIONS else 0,
+                    )
+                    cur_tkt = row.get("tingkat_kesulitan") or "Intermediate"
+                    e_tkt = st.selectbox(
+                        "Tingkat Kesulitan",
+                        TINGKAT_SOAL_OPTIONS,
+                        index=TINGKAT_SOAL_OPTIONS.index(cur_tkt) if cur_tkt in TINGKAT_SOAL_OPTIONS else 1,
+                    )
+                with ec2:
+                    e_to = st.number_input("Jumlah Try Out", min_value=1, max_value=100, value=int(row.get("jumlah_tryout", 1) or 1))
+                    e_jml = st.number_input("Jumlah Soal", min_value=5, max_value=200, value=int(row["jumlah_soal"]))
+                    e_dur = st.number_input("Durasi (Menit)", min_value=5, max_value=180, value=int(row["durasi_menit"]))
+                    e_hrg = st.number_input("Harga (Rp)", min_value=0, value=int(row["harga"]))
                 if st.form_submit_button("💾 Simpan Paket", type="primary"):
                     c = get_connection()
                     c.execute(
-                        "UPDATE paket_tryout SET kode_paket=?, nama_paket=?, jumlah_tryout=?, jumlah_soal=?, durasi_menit=?, harga=? WHERE id=?",
-                        (e_kode.strip(), e_nama.strip(), int(e_to), int(e_jml), int(e_dur), int(e_hrg), int(row["id"])),
+                        "UPDATE paket_tryout SET kode_paket=?, nama_paket=?, paket_skd=?, jumlah_tryout=?, jumlah_soal=?, durasi_menit=?, tingkat_kesulitan=?, harga=? WHERE id=?",
+                        (e_kode.strip(), e_nama.strip(), e_skd, int(e_to), int(e_jml), int(e_dur), e_tkt, int(e_hrg), int(row["id"])),
                     )
                     commit_and_close(c)
                     st.session_state["pkt_editing_id"] = None
                     st.rerun()
 
-        render_selectable_grid("pkt", df_pkt, "id", ["kode_paket", "nama_paket", "jumlah_tryout", "jumlah_soal", "durasi_menit", "harga"], "paket_tryout", edit_paket)
+        render_selectable_grid(
+            "pkt",
+            df_pkt,
+            "id",
+            ["kode_paket", "nama_paket", "paket_skd", "jumlah_tryout", "jumlah_soal", "durasi_menit", "tingkat_kesulitan", "harga"],
+            "paket_tryout",
+            edit_paket,
+        )
 
     # 3. BANK SOAL & IMPOR EXCEL
     with t3:
