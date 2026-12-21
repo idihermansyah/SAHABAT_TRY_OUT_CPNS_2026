@@ -75,8 +75,8 @@ elif st.session_state["user_info"] is None:
 
         with tab_login:
             with st.form("form_login"):
-                l_email = st.text_input("Email", placeholder="budi@sahabatcpns.id")
-                l_pass = st.text_input("Kata Sandi", type="password", placeholder="123456")
+                l_email = st.text_input("Email", placeholder="nama@email.com")
+                l_pass = st.text_input("Kata Sandi", type="password", placeholder="Masukkan kata sandi")
                 if st.form_submit_button("Masuk ke Dashboard", type="primary", use_container_width=True):
                     user = authenticate_user(l_email, l_pass)
                     if user:
@@ -85,21 +85,6 @@ elif st.session_state["user_info"] is None:
                         st.rerun()
                     else:
                         st.error("Email atau kata sandi tidak ditemukan di database.")
-
-            st.caption("Akun Demo Cepat (Member):")
-            d1, d2, d3 = st.columns(3)
-            with d1:
-                if st.button("⭐ Member Gold", use_container_width=True):
-                    st.session_state["user_info"] = authenticate_user("budi@sahabatcpns.id", "123456")
-                    st.rerun()
-            with d2:
-                if st.button("🎯 SKD Reguler", use_container_width=True):
-                    st.session_state["user_info"] = authenticate_user("siti@sahabatcpns.id", "123456")
-                    st.rerun()
-            with d3:
-                if st.button("🛡️ Portal Admin", use_container_width=True):
-                    st.query_params["admin"] = "true"
-                    st.rerun()
 
         with tab_register:
             conn = get_connection()
