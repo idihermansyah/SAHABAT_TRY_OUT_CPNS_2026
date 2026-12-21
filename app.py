@@ -29,7 +29,7 @@ if "user_info" not in st.session_state:
     st.session_state["user_info"] = None
 
 if "public_auth_view" not in st.session_state:
-    st.session_state["public_auth_view"] = "login"
+    st.session_state["public_auth_view"] = None
 
 # Deteksi URL Khusus Admin (?admin=true)
 is_admin_portal = str(st.query_params.get("admin", "")).lower() in ("true", "1", "yes")
@@ -105,81 +105,101 @@ if st.session_state["user_info"] is None and is_admin_portal:
 # HALAMAN DASHBOARD PUBLIK (SEBELUM LOGIN)
 # ==============================================================================
 elif st.session_state["user_info"] is None:
-    _, col_center, _ = st.columns([1, 2.2, 1])
-    with col_center:
-        active_view = st.session_state.get("public_auth_view", "login")
+    active_view = st.session_state.get("public_auth_view")
+    if active_view in ("login", "register", "forgot"):
+        _, col_center, _ = st.columns([1, 2.2, 1])
+        with col_center:
+            if st.button("✖️ Tutup Form", key="btn_close_auth_panel"):
+                st.session_state["public_auth_view"] = None
+                st.rerun()
 
-        if active_view == "login":
-            st.subheader("🔐 Masuk Akun")
-            with st.form("form_login"):
-                l_email = st.text_input("Email", placeholder="nama@email.com")
-                l_pass = st.text_input("Kata Sandi", type="password", placeholder="Masukkan kata sandi")
-                if st.form_submit_button("Masuk ke Dashboard", type="primary", use_container_width=True):
-                    user = authenticate_user(l_email, l_pass)
-                    if user:
-                        st.session_state["user_info"] = user
-                        st.success(f"Selamat datang, {user['nama']}!")
-                        st.rerun()
-                    else:
-                        st.error("Email atau kata sandi tidak ditemukan di database.")
+            if active_view == "login":
+                st.subheader("🔐 Masuk Akun")
+                with st.form("form_login"):
+                    l_email = st.text_input("Email", placeholder="nama@email.com")
+                    l_pass = st.text_input("Kata Sandi", type="password", placeholder="Masukkan kata sandi")
+                    if st.form_submit_button("Masuk ke Dashboard", type="primary", use_container_width=True):
+                        user = authenticate_user(l_email, l_pass)
+                        if user:
+                            if user.get("role") not in ("Admin", "Operator") and user.get("status") != "Terverifikasi":
+                                st.warning(
+                                    f"⏳ Akun Anda (**{user['nama']}**) saat ini masih berstatus **{user.get('status')}**. "
+                                    f"Akun Member baru akan aktif setelah diverifikasi oleh Admin melalui WhatsApp **{PAYMENT_CONFIG['wa_display']}**."
+                                )
+                                pesan_wa = urllib.parse.quote(
+                                    f"Halo Admin Sahabat Try Out CPNS, mohon verifikasi aktivasi akun Member saya:\n"
+                                    f"Nama: {user['nama']}\nEmail: {user['email']}\nPaket: {user.get('kode_paket_terpilih', '-')}"
+                                )
+                                st.link_button(
+                                    f"📲 Hubungi Admin Via WhatsApp ({PAYMENT_CONFIG['wa_display']})",
+                                    f"https://wa.me/{PAYMENT_CONFIG['wa_number']}?text={pesan_wa}",
+                                    type="primary",
+                                    use_container_width=True,
+                                )
+                            else:
+                                st.session_state["user_info"] = user
+                                st.success(f"Selamat datang, {user['nama']}!")
+                                st.rerun()
+                        else:
+                            st.error("Email atau kata sandi tidak ditemukan di database.")
 
-        elif active_view == "register":
-            st.subheader("📝 Daftar Member Baru")
-            st.info(
-                f"💳 **Kontribusi Pengembangan Sistem (Paket Premium / Gold)**\n\n"
-                f"• **BRI:** `5733 0102 0163 535` a.n. **Idi Hermansyah**\n"
-                f"• **BSI:** `1171168879` a.n. **Idi Hermansyah**\n\n"
-                f"📲 **Wajib Verifikasi Via WhatsApp:** `{PAYMENT_CONFIG['wa_display']}`"
-            )
-            conn = get_connection()
-            df_pkt_opt = pd.read_sql_query("SELECT kode_paket, nama_paket, harga FROM paket_tryout", conn)
-            conn.close()
-            opsi_pkt = [
-                f"{r['kode_paket']} — {r['nama_paket']} (Rp {int(r['harga']):,})"
-                for _, r in df_pkt_opt.iterrows()
-            ] or ["PKT-SKD-110 — SKD Reguler (Rp 49,000)"]
-            with st.form("form_register"):
-                r_nama = st.text_input("Nama Lengkap")
-                r_email = st.text_input("Email Aktif")
-                r_pass = st.text_input("Kata Sandi", type="password")
-                r_pkt = st.selectbox("Pilih Paket Try Out", opsi_pkt)
-                if st.form_submit_button("Daftar & Simpan ke Database", type="primary", use_container_width=True):
-                    kode_pilih = r_pkt.split(" — ")[0]
-                    ok, msg = register_member(r_nama, r_email, r_pass, kode_pilih)
-                    if ok:
-                        st.success(msg)
-                        pesan_wa = urllib.parse.quote(
-                            f"Halo Admin Sahabat Try Out CPNS, saya ingin verifikasi akun Member:\n"
-                            f"Nama: {r_nama}\nEmail: {r_email}\nPaket: {r_pkt}"
-                        )
-                        wa_url = f"https://wa.me/{PAYMENT_CONFIG['wa_number']}?text={pesan_wa}"
-                        st.link_button(
-                            f"📲 Verifikasi Sekarang Via WhatsApp ({PAYMENT_CONFIG['wa_display']})",
-                            wa_url,
-                            type="primary",
-                            use_container_width=True,
-                        )
-                    else:
-                        st.error(msg)
+            elif active_view == "register":
+                st.subheader("📝 Daftar Member Baru")
+                st.info(
+                    f"💳 **Kontribusi Pengembangan Sistem (Paket Premium / Gold)**\n\n"
+                    f"• **BRI:** `5733 0102 0163 535` a.n. **Idi Hermansyah**\n"
+                    f"• **BSI:** `1171168879` a.n. **Idi Hermansyah**\n\n"
+                    f"📲 **Wajib Verifikasi Via WhatsApp:** `{PAYMENT_CONFIG['wa_display']}`"
+                )
+                conn = get_connection()
+                df_pkt_opt = pd.read_sql_query("SELECT kode_paket, nama_paket, harga FROM paket_tryout", conn)
+                conn.close()
+                opsi_pkt = [
+                    f"{r['kode_paket']} — {r['nama_paket']} (Rp {int(r['harga']):,})"
+                    for _, r in df_pkt_opt.iterrows()
+                ] or ["PKT-SKD-110 — SKD Reguler (Rp 49,000)"]
+                with st.form("form_register"):
+                    r_nama = st.text_input("Nama Lengkap")
+                    r_email = st.text_input("Email Aktif")
+                    r_pass = st.text_input("Kata Sandi", type="password")
+                    r_pkt = st.selectbox("Pilih Paket Try Out", opsi_pkt)
+                    if st.form_submit_button("Daftar & Simpan ke Database", type="primary", use_container_width=True):
+                        kode_pilih = r_pkt.split(" — ")[0]
+                        ok, msg = register_member(r_nama, r_email, r_pass, kode_pilih)
+                        if ok:
+                            st.success(msg)
+                            pesan_wa = urllib.parse.quote(
+                                f"Halo Admin Sahabat Try Out CPNS, saya ingin verifikasi akun Member:\n"
+                                f"Nama: {r_nama}\nEmail: {r_email}\nPaket: {r_pkt}"
+                            )
+                            wa_url = f"https://wa.me/{PAYMENT_CONFIG['wa_number']}?text={pesan_wa}"
+                            st.link_button(
+                                f"📲 Verifikasi Sekarang Via WhatsApp ({PAYMENT_CONFIG['wa_display']})",
+                                wa_url,
+                                type="primary",
+                                use_container_width=True,
+                            )
+                        else:
+                            st.error(msg)
 
-        elif active_view == "forgot":
-            st.subheader("🔑 Lupa Password")
-            st.write("Masukkan email terdaftar untuk membuat kode OTP reset kata sandi.")
-            with st.form("form_request_otp"):
-                fp_email = st.text_input("Email Terdaftar", placeholder="nama@email.com")
-                if st.form_submit_button("📩 Kirim Kode OTP", use_container_width=True):
-                    if fp_email.strip():
-                        otp_gen = generate_otp_reset(fp_email)
-                        st.info(f"Kode OTP simulasi Anda (tersimpan di DB): **{otp_gen}**")
-            with st.form("form_verify_otp"):
-                v_email = st.text_input("Konfirmasi Email", placeholder="nama@email.com")
-                v_otp = st.text_input("Kode OTP (6 Digit)")
-                v_pass = st.text_input("Kata Sandi Baru", type="password")
-                if st.form_submit_button("🔄 Reset Kata Sandi", type="primary", use_container_width=True):
-                    if verify_otp_reset_password(v_email, v_otp, v_pass):
-                        st.success("Kata sandi berhasil diperbarui di database! Silakan login kembali.")
-                    else:
-                        st.error("Email atau kode OTP tidak cocok.")
+            elif active_view == "forgot":
+                st.subheader("🔑 Lupa Password")
+                st.write("Masukkan email terdaftar untuk membuat kode OTP reset kata sandi.")
+                with st.form("form_request_otp"):
+                    fp_email = st.text_input("Email Terdaftar", placeholder="nama@email.com")
+                    if st.form_submit_button("📩 Kirim Kode OTP", use_container_width=True):
+                        if fp_email.strip():
+                            otp_gen = generate_otp_reset(fp_email)
+                            st.info(f"Kode OTP simulasi Anda (tersimpan di DB): **{otp_gen}**")
+                with st.form("form_verify_otp"):
+                    v_email = st.text_input("Konfirmasi Email", placeholder="nama@email.com")
+                    v_otp = st.text_input("Kode OTP (6 Digit)")
+                    v_pass = st.text_input("Kata Sandi Baru", type="password")
+                    if st.form_submit_button("🔄 Reset Kata Sandi", type="primary", use_container_width=True):
+                        if verify_otp_reset_password(v_email, v_otp, v_pass):
+                            st.success("Kata sandi berhasil diperbarui di database! Silakan login kembali.")
+                        else:
+                            st.error("Email atau kode OTP tidak cocok.")
 
     st.markdown("---")
     dash_tab_paket, dash_tab_berita, dash_tab_pengumuman, dash_tab_kilat = st.tabs([
