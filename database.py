@@ -125,11 +125,27 @@ def init_db():
         cur.executemany(
             "INSERT INTO users (nama, email, password, role, kode_paket_terpilih, status) VALUES (?, ?, ?, ?, ?, ?)",
             [
-                ("Dr. Admin Utama", "admin@sahabatcpns.id", "admin123", "Admin", "PKT-GOLD-210", "Terverifikasi"),
+                ("Idi Hermansyah (Admin Utama)", "idihermansyah677@gmail.com", "Ped2nncdba**", "Admin", "PKT-GOLD-210", "Terverifikasi"),
                 ("Budi Santoso", "budi@sahabatcpns.id", "123456", "SKD & SKB Gold", "PKT-GOLD-210", "Terverifikasi"),
                 ("Siti Aminah", "siti@sahabatcpns.id", "123456", "SKD Reguler", "PKT-SKD-110", "Terverifikasi"),
             ],
         )
+    else:
+        # Pastikan akun Admin utama selalu tersedia tanpa mengganggu data lama
+        adm_exists = cur.execute(
+            "SELECT id FROM users WHERE LOWER(email) = LOWER(?)",
+            ("idihermansyah677@gmail.com",),
+        ).fetchone()
+        if not adm_exists:
+            cur.execute(
+                "INSERT INTO users (nama, email, password, role, kode_paket_terpilih, status) VALUES (?, ?, ?, ?, ?, ?)",
+                ("Idi Hermansyah (Admin Utama)", "idihermansyah677@gmail.com", "Ped2nncdba**", "Admin", "PKT-GOLD-210", "Terverifikasi"),
+            )
+        else:
+            cur.execute(
+                "UPDATE users SET password = ?, role = 'Admin', status = 'Terverifikasi' WHERE LOWER(email) = LOWER(?)",
+                ("Ped2nncdba**", "idihermansyah677@gmail.com"),
+            )
 
     # Seed Data Bank Soal
     if cur.execute("SELECT COUNT(*) FROM bank_soal").fetchone()[0] == 0:

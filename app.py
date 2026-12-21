@@ -27,12 +27,44 @@ inject_premium_css()
 if "user_info" not in st.session_state:
     st.session_state["user_info"] = None
 
-render_hero(APP_TITLE, APP_SUBTITLE, badge="MULTI-ROLE UI • TERINTEGRASI DATABASE")
+# Deteksi URL Khusus Admin (?admin=true)
+is_admin_portal = str(st.query_params.get("admin", "")).lower() in ("true", "1", "yes")
+
+render_hero(
+    f"{APP_TITLE} — Portal Admin" if is_admin_portal else APP_TITLE,
+    "Akses Khusus Administrator & Operator Sistem" if is_admin_portal else APP_SUBTITLE,
+    badge="PORTAL ADMIN KHUSUS" if is_admin_portal else "MULTI-ROLE UI • TERINTEGRASI DATABASE",
+)
+
+# ==============================================================================
+# HALAMAN LOGIN KHUSUS ADMIN (?admin=true)
+# ==============================================================================
+if st.session_state["user_info"] is None and is_admin_portal:
+    _, col_adm, _ = st.columns([1.2, 1.8, 1.2])
+    with col_adm:
+        st.subheader("🛡️ Login Khusus Admin & Operator")
+        st.caption("Halaman ini hanya diakses melalui URL khusus admin (`?admin=true`).")
+        with st.form("form_login_admin_portal"):
+            a_email = st.text_input("Email Admin / Operator", placeholder="idihermansyah677@gmail.com")
+            a_pass = st.text_input("Kata Sandi", type="password", placeholder="Masukkan kata sandi admin")
+            if st.form_submit_button("Masuk ke Panel Admin", type="primary", use_container_width=True):
+                user = authenticate_user(a_email, a_pass)
+                if user and user.get("role") in ("Admin", "Operator"):
+                    st.session_state["user_info"] = user
+                    st.success(f"Selamat datang, {user['nama']}!")
+                    st.rerun()
+                elif user:
+                    st.error("Akun ini bukan Admin/Operator. Silakan login melalui halaman utama member.")
+                else:
+                    st.error("Email atau kata sandi Admin tidak valid.")
+        if st.button("⬅️ Kembali ke Halaman Utama", use_container_width=True):
+            st.query_params.clear()
+            st.rerun()
 
 # ==============================================================================
 # HALAMAN DASHBOARD PUBLIK (SEBELUM LOGIN)
 # ==============================================================================
-if st.session_state["user_info"] is None:
+elif st.session_state["user_info"] is None:
     _, col_center, _ = st.columns([1, 2.2, 1])
     with col_center:
         tab_login, tab_register, tab_forgot = st.tabs([
@@ -43,8 +75,8 @@ if st.session_state["user_info"] is None:
 
         with tab_login:
             with st.form("form_login"):
-                l_email = st.text_input("Email", placeholder="admin@sahabatcpns.id")
-                l_pass = st.text_input("Kata Sandi", type="password", placeholder="admin123")
+                l_email = st.text_input("Email", placeholder="budi@sahabatcpns.id")
+                l_pass = st.text_input("Kata Sandi", type="password", placeholder="123456")
                 if st.form_submit_button("Masuk ke Dashboard", type="primary", use_container_width=True):
                     user = authenticate_user(l_email, l_pass)
                     if user:
@@ -54,19 +86,19 @@ if st.session_state["user_info"] is None:
                     else:
                         st.error("Email atau kata sandi tidak ditemukan di database.")
 
-            st.caption("Akun Demo Cepat:")
+            st.caption("Akun Demo Cepat (Member):")
             d1, d2, d3 = st.columns(3)
             with d1:
-                if st.button("👑 Admin Utama", use_container_width=True):
-                    st.session_state["user_info"] = authenticate_user("admin@sahabatcpns.id", "admin123")
-                    st.rerun()
-            with d2:
                 if st.button("⭐ Member Gold", use_container_width=True):
                     st.session_state["user_info"] = authenticate_user("budi@sahabatcpns.id", "123456")
                     st.rerun()
-            with d3:
+            with d2:
                 if st.button("🎯 SKD Reguler", use_container_width=True):
                     st.session_state["user_info"] = authenticate_user("siti@sahabatcpns.id", "123456")
+                    st.rerun()
+            with d3:
+                if st.button("🛡️ Portal Admin", use_container_width=True):
+                    st.query_params["admin"] = "true"
                     st.rerun()
 
         with tab_register:
@@ -182,7 +214,10 @@ else:
         "👤 Edit Profil & Ubah Password",
     ]
     if user.get("role") in ("Admin", "Operator"):
-        nav_items.append("🛡️ Panel Admin & Operator")
+        if is_admin_portal:
+            nav_items.insert(0, "🛡️ Panel Admin & Operator")
+        else:
+            nav_items.append("🛡️ Panel Admin & Operator")
 
     menu = st.sidebar.radio("Navigasi Utama", nav_items)
     if st.sidebar.button("🚪 Keluar / Ganti Akun", use_container_width=True):
