@@ -4,7 +4,7 @@ import time
 import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
-from config_regulasi import PASSING_GRADE_SKD
+from config_regulasi import PASSING_GRADE_SKD, SKOR_MAKSIMAL_SKD
 from database import save_exam_result
 
 REKOMENDASI_MATERI = {
@@ -31,11 +31,12 @@ REKOMENDASI_MATERI = {
 
 
 def analyze_exam_results(questions: list, answers: dict) -> dict:
-    """Menghitung metrik presisi per kategori serta menyusun rekomendasi belajar."""
+    """Menghitung metrik presisi per kategori dengan pembobotan resmi SKD BKN (TWK/TIU: 5/0, TKP: 1-5/0)."""
     total_q = len(questions)
     benar_total = 0
     salah_total = 0
     kosong_total = 0
+    skor_total = 0
 
     stats = {}
     for i, item in enumerate(questions):
@@ -45,22 +46,45 @@ def analyze_exam_results(questions: list, answers: dict) -> dict:
         stats[kat]["total"] += 1
 
         ans = answers.get(i, "")
+        kunci = str(item.get("kunci", "A")).strip().upper()
         if not ans:
             kosong_total += 1
             stats[kat]["kosong"] += 1
-        elif ans.startswith(f"{item['kunci']}."):
-            benar_total += 1
-            stats[kat]["benar"] += 1
-            stats[kat]["skor"] += 5
+        elif kat == "TKP":
+            # Pembobotan TKP: bernilai paling rendah 1 dan paling tinggi 5 (5,4,3,2,1), tidak menjawab 0
+            huruf_jawab = ans[0].upper() if ans else ""
+            if huruf_jawab == kunci:
+                poin = 5
+                benar_total += 1
+                stats[kat]["benar"] += 1
+            else:
+                opsi_order = ["A", "B", "C", "D", "E"]
+                if huruf_jawab in opsi_order and kunci in opsi_order:
+                    dist = (opsi_order.index(huruf_jawab) - opsi_order.index(kunci)) % 5
+                    poin = max(1, 5 - dist)
+                else:
+                    poin = 1
+                stats[kat]["salah"] += 1
+                salah_total += 1
+            stats[kat]["skor"] += poin
+            skor_total += poin
         else:
-            salah_total += 1
-            stats[kat]["salah"] += 1
+            # Pembobotan TWK & TIU: benar bernilai 5, salah/tidak menjawab bernilai 0
+            if ans.startswith(f"{kunci}."):
+                benar_total += 1
+                stats[kat]["benar"] += 1
+                stats[kat]["skor"] += 5
+                skor_total += 5
+            else:
+                salah_total += 1
+                stats[kat]["salah"] += 1
 
     rows = []
     rekomendasi = []
     for kat, d in stats.items():
         akurasi = (d["benar"] / d["total"] * 100.0) if d["total"] > 0 else 0.0
         pg = PASSING_GRADE_SKD.get(kat, 0)
+        skor_maks = SKOR_MAKSIMAL_SKD.get(kat, d["total"] * 5)
         if pg > 0:
             status = "✅ Lulus PG" if d["skor"] >= pg else "❌ Belum Lulus PG"
         else:
@@ -73,6 +97,7 @@ def analyze_exam_results(questions: list, answers: dict) -> dict:
             "Salah": d["salah"],
             "Kosong": d["kosong"],
             "Skor": d["skor"],
+            "Skor Maks": skor_maks,
             "Passing Grade": pg if pg > 0 else "-",
             "Akurasi (%)": round(akurasi, 1),
             "Status": status,
@@ -87,7 +112,6 @@ def analyze_exam_results(questions: list, answers: dict) -> dict:
                 "materi": REKOMENDASI_MATERI.get(kat, ["Latihan soal intensif dan review pembahasan kategori ini."]),
             })
 
-    skor_total = benar_total * 5
     akurasi_total = (benar_total / total_q * 100.0) if total_q > 0 else 0.0
     return {
         "total": total_q,

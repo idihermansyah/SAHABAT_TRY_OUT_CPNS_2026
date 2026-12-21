@@ -72,7 +72,7 @@ if st.session_state["user_info"] is None and not is_admin_portal:
 render_hero(
     f"{APP_TITLE} — Portal Admin" if is_admin_portal else APP_TITLE,
     "Akses Khusus Administrator & Operator Sistem" if is_admin_portal else APP_SUBTITLE,
-    badge="PORTAL ADMIN KHUSUS" if is_admin_portal else "MULTI-ROLE UI",
+    badge="PORTAL ADMIN KHUSUS" if is_admin_portal else "MULTI-ROLE UI • TERINTEGRASI DATABASE",
 )
 
 # ==============================================================================
@@ -104,7 +104,7 @@ if st.session_state["user_info"] is None and is_admin_portal:
 # HALAMAN DASHBOARD PUBLIK (SEBELUM LOGIN)
 # ==============================================================================
 elif st.session_state["user_info"] is None:
-    # --- STATISTIK & VISUALISASI DATA REAL-TIME ---
+    # --- STATISTIK & VISUALISASI DATA REAL-TIME (TERINTEGRASI DATABASE) ---
     conn_stat = get_connection()
     jml_selesai_to = conn_stat.execute("SELECT COUNT(*) FROM riwayat_ujian").fetchone()[0]
     jml_member_all = conn_stat.execute("SELECT COUNT(*) FROM users WHERE role NOT IN ('Admin', 'Operator')").fetchone()[0]
