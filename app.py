@@ -104,6 +104,51 @@ if st.session_state["user_info"] is None and is_admin_portal:
 # HALAMAN DASHBOARD PUBLIK (SEBELUM LOGIN)
 # ==============================================================================
 elif st.session_state["user_info"] is None:
+    # --- STATISTIK & VISUALISASI DATA REAL-TIME (TERINTEGRASI DATABASE) ---
+    conn_stat = get_connection()
+    jml_selesai_to = conn_stat.execute("SELECT COUNT(*) FROM riwayat_ujian").fetchone()[0]
+    jml_member_all = conn_stat.execute("SELECT COUNT(*) FROM users WHERE role NOT IN ('Admin', 'Operator')").fetchone()[0]
+    jml_member_ver = conn_stat.execute("SELECT COUNT(*) FROM users WHERE role NOT IN ('Admin', 'Operator') AND status = 'Terverifikasi'").fetchone()[0]
+    jml_soal_all = conn_stat.execute("SELECT COUNT(*) FROM bank_soal").fetchone()[0]
+    df_soal_kat = pd.read_sql_query("SELECT kategori, COUNT(*) AS jumlah FROM bank_soal GROUP BY kategori", conn_stat)
+    df_mbr_role = pd.read_sql_query(
+        "SELECT role, status, COUNT(*) AS jumlah FROM users WHERE role NOT IN ('Admin', 'Operator') GROUP BY role, status",
+        conn_stat,
+    )
+    df_to_kat = pd.read_sql_query(
+        "SELECT kode_paket AS Paket, COUNT(*) AS Selesai FROM riwayat_ujian GROUP BY kode_paket",
+        conn_stat,
+    )
+    conn_stat.close()
+
+    st.markdown("### 📊 Statistik Live Platform Sahabat Try Out CPNS 2026")
+    sc1, sc2, sc3, sc4 = st.columns(4)
+    sc1.metric("🏁 Total Selesai Try Out", f"{jml_selesai_to:,}")
+    sc2.metric("👥 Jumlah Member Terdaftar", f"{jml_member_all:,}")
+    sc3.metric("✅ Member Terverifikasi", f"{jml_member_ver:,}")
+    sc4.metric("📚 Total Bank Soal", f"{jml_soal_all:,}")
+
+    with st.expander("📈 Visualisasi & Detail Data (Selesai Try Out • Member • Bank Soal)", expanded=False):
+        vc1, vc2, vc3 = st.columns(3)
+        with vc1:
+            st.caption("🏁 Distribusi Selesai Try Out per Paket")
+            if not df_to_kat.empty:
+                st.bar_chart(df_to_kat.set_index("Paket")[["Selesai"]], color="#4F46E5")
+            else:
+                st.info("Belum ada riwayat Try Out selesai.")
+        with vc2:
+            st.caption("👥 Detail Member berdasarkan Role & Status")
+            if not df_mbr_role.empty:
+                st.dataframe(df_mbr_role, use_container_width=True, hide_index=True)
+            else:
+                st.info("Belum ada member terdaftar.")
+        with vc3:
+            st.caption("📚 Distribusi Jumlah Soal per Kategori")
+            if not df_soal_kat.empty:
+                st.bar_chart(df_soal_kat.set_index("kategori")[["jumlah"]], color="#0D9488")
+            else:
+                st.info("Belum ada soal pada bank soal.")
+
     active_view = st.session_state.get("public_auth_view")
     if active_view in ("login", "register", "forgot"):
         _, col_center, _ = st.columns([1, 2.2, 1])
