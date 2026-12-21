@@ -1,0 +1,339 @@
+"""Manajemen Database SQLite (WAL Mode) dengan Commit & Checkpoint Otomatis."""
+
+import os
+import random
+import sqlite3
+
+DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sahabat_cpns_2026.db")
+
+
+def get_connection() -> sqlite3.Connection:
+    """Membuka koneksi SQLite dengan Row Factory dan WAL mode."""
+    conn = sqlite3.connect(DB_PATH, check_same_thread=False, timeout=30)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL;")
+    conn.execute("PRAGMA foreign_keys=ON;")
+    return conn
+
+
+def commit_and_close(conn: sqlite3.Connection):
+    """Menjamin setiap transaksi langsung tertulis permanen ke berkas fisik .db."""
+    conn.commit()
+    try:
+        conn.execute("PRAGMA wal_checkpoint(PASSIVE);")
+    except Exception:
+        pass
+    conn.close()
+
+
+def init_db():
+    """Membuat seluruh tabel inti dan mengisi data awal jika database masih kosong."""
+    conn = get_connection()
+    cur = conn.cursor()
+
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            nama TEXT NOT NULL,
+            email TEXT UNIQUE,
+            password TEXT DEFAULT '123456',
+            otp_code TEXT DEFAULT '',
+            role TEXT DEFAULT 'SKD Reguler',
+            kode_paket_terpilih TEXT DEFAULT 'PKT-SKD-110',
+            status TEXT DEFAULT 'Menunggu Verifikasi'
+        )
+        """
+    )
+
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS paket_tryout (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            kode_paket TEXT UNIQUE NOT NULL,
+            nama_paket TEXT NOT NULL,
+            jumlah_soal INTEGER DEFAULT 110,
+            durasi_menit INTEGER DEFAULT 100,
+            harga INTEGER DEFAULT 0
+        )
+        """
+    )
+
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS bank_soal (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            kategori TEXT DEFAULT 'TWK',
+            pertanyaan TEXT NOT NULL,
+            opsi_a TEXT NOT NULL,
+            opsi_b TEXT NOT NULL,
+            opsi_c TEXT NOT NULL,
+            opsi_d TEXT NOT NULL,
+            opsi_e TEXT NOT NULL,
+            kunci TEXT DEFAULT 'A'
+        )
+        """
+    )
+
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS berita_pengumuman (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            judul TEXT NOT NULL,
+            kategori TEXT DEFAULT 'Berita',
+            isi TEXT NOT NULL
+        )
+        """
+    )
+
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS master_settings (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            kunci_setting TEXT UNIQUE NOT NULL,
+            nilai_setting TEXT NOT NULL,
+            keterangan TEXT DEFAULT ''
+        )
+        """
+    )
+
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS riwayat_ujian (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER,
+            kode_paket TEXT,
+            skor_total INTEGER DEFAULT 0,
+            waktu_selesai TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+    )
+
+    # Seed Data Paket Try Out
+    if cur.execute("SELECT COUNT(*) FROM paket_tryout").fetchone()[0] == 0:
+        cur.executemany(
+            "INSERT INTO paket_tryout (kode_paket, nama_paket, jumlah_soal, durasi_menit, harga) VALUES (?, ?, ?, ?, ?)",
+            [
+                ("PKT-SKD-110", "SKD 110 Butir Reguler", 110, 100, 49000),
+                ("PKT-GOLD-210", "SKD & SKB Gold Lengkap", 110, 100, 99000),
+                ("PKT-KILAT-10", "Simulasi Kilat CAT SKD", 10, 10, 0),
+            ],
+        )
+
+    # Seed Data Pengguna
+    if cur.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
+        cur.executemany(
+            "INSERT INTO users (nama, email, password, role, kode_paket_terpilih, status) VALUES (?, ?, ?, ?, ?, ?)",
+            [
+                ("Dr. Admin Utama", "admin@sahabatcpns.id", "admin123", "Admin", "PKT-GOLD-210", "Terverifikasi"),
+                ("Budi Santoso", "budi@sahabatcpns.id", "123456", "SKD & SKB Gold", "PKT-GOLD-210", "Terverifikasi"),
+                ("Siti Aminah", "siti@sahabatcpns.id", "123456", "SKD Reguler", "PKT-SKD-110", "Terverifikasi"),
+            ],
+        )
+
+    # Seed Data Bank Soal
+    if cur.execute("SELECT COUNT(*) FROM bank_soal").fetchone()[0] == 0:
+        sample_soal = [
+            ("TWK", "Pancasila sebagai dasar negara Indonesia tercantum secara resmi dalam Pembukaan UUD 1945 alinea ke...", "Pertama", "Kedua", "Ketiga", "Keempat", "Kelima", "D"),
+            ("TIU", "Jika 2x + 6 = 18, maka nilai x adalah...", "4", "5", "6", "7", "8", "C"),
+            ("TKP", "Saat rekan kerja kesulitan menyelesaikan tugas mendekati tenggat waktu, sikap Anda adalah...", "Mengabaikan", "Membantu setelah tugas sendiri selesai", "Melaporkan ke atasan", "Menyuruh orang lain", "Meminta libur", "B"),
+            ("TWK", "Semboyan Bhinneka Tunggal Ika diambil dari kitab...", "Negarakertagama", "Sutasoma", "Arjunawiwaha", "Pararaton", "Bharatayuddha", "B"),
+            ("TIU", "Deret angka: 2, 4, 8, 16, ... angka selanjutnya adalah...", "20", "24", "30", "32", "36", "D"),
+        ]
+        cur.executemany(
+            "INSERT INTO bank_soal (kategori, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            sample_soal,
+        )
+
+    # Seed Data Berita & Pengumuman
+    if cur.execute("SELECT COUNT(*) FROM berita_pengumuman").fetchone()[0] == 0:
+        cur.executemany(
+            "INSERT INTO berita_pengumuman (judul, kategori, isi) VALUES (?, ?, ?)",
+            [
+                ("Jadwal Resmi Seleksi CPNS 2026 Dirilis", "Berita", "Pendaftaran dan jadwal pelaksanaan SKD berbasis CAT BKN telah tersedia di portal resmi."),
+                ("Tips Lolos Passing Grade TWK, TIU, TKP", "Berita", "Fokus pada manajemen waktu 100 menit untuk 110 soal dan kerjakan soal TKP secara teliti."),
+                ("Pemeliharaan Sistem Berkala", "Pengumuman", "Seluruh data ujian dan profil tersimpan aman menggunakan mode WAL SQLite."),
+            ],
+        )
+
+    # Seed Data Induk Sistem
+    if cur.execute("SELECT COUNT(*) FROM master_settings").fetchone()[0] == 0:
+        cur.executemany(
+            "INSERT INTO master_settings (kunci_setting, nilai_setting, keterangan) VALUES (?, ?, ?)",
+            [
+                ("NAMA_APLIKASI", "Sahabat Try Out CPNS 2026", "Nama resmi pada header & laporan"),
+                ("PASSING_GRADE_TWK", "65", "Ambang batas minimal TWK"),
+                ("PASSING_GRADE_TIU", "80", "Ambang batas minimal TIU"),
+                ("PASSING_GRADE_TKP", "166", "Ambang batas minimal TKP"),
+            ],
+        )
+
+    commit_and_close(conn)
+
+
+def register_member(nama: str, email: str, password: str, kode_paket: str = "PKT-SKD-110") -> tuple:
+    """Mendaftarkan member baru ke tabel users."""
+    init_db()
+    conn = get_connection()
+    role = "SKD & SKB Gold" if "GOLD" in kode_paket.upper() else "SKD Reguler"
+    try:
+        conn.execute(
+            "INSERT INTO users (nama, email, password, role, kode_paket_terpilih, status) VALUES (?, ?, ?, ?, ?, 'Menunggu Verifikasi')",
+            (nama.strip(), email.strip(), password.strip() or "123456", role, kode_paket),
+        )
+        commit_and_close(conn)
+        return True, "Registrasi berhasil dan tersimpan di database!"
+    except sqlite3.IntegrityError:
+        conn.close()
+        return False, "Email sudah terdaftar di dalam sistem."
+
+
+def authenticate_user(email: str, password: str):
+    """Memvalidasi login pengguna dari database SQLite."""
+    init_db()
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT id, nama, email, role, kode_paket_terpilih, status FROM users WHERE LOWER(email) = LOWER(?) AND password = ?",
+        (email.strip(), password.strip()),
+    ).fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+
+def save_exam_result(user_id, kode_paket: str, skor_total: int):
+    """Menyimpan hasil ujian CAT ke tabel riwayat_ujian."""
+    init_db()
+    conn = get_connection()
+    conn.execute(
+        "INSERT INTO riwayat_ujian (user_id, kode_paket, skor_total) VALUES (?, ?, ?)",
+        (user_id, kode_paket, int(skor_total)),
+    )
+    commit_and_close(conn)
+
+
+def update_user_profile(email_lama: str, nama_baru: str, password_baru: str = ""):
+    """Memperbarui profil member/admin langsung ke database SQLite."""
+    init_db()
+    conn = get_connection()
+    if password_baru.strip():
+        conn.execute(
+            "UPDATE users SET nama = ?, password = ? WHERE email = ?",
+            (nama_baru.strip(), password_baru.strip(), email_lama.strip()),
+        )
+    else:
+        conn.execute(
+            "UPDATE users SET nama = ? WHERE email = ?",
+            (nama_baru.strip(), email_lama.strip()),
+        )
+    commit_and_close(conn)
+
+
+def verify_and_change_password(email: str, password_lama: str, password_baru: str) -> tuple:
+    """Memverifikasi kata sandi lama lalu mengubah kata sandi baru secara permanen di database."""
+    init_db()
+    conn = get_connection()
+    row = conn.execute("SELECT password FROM users WHERE LOWER(email) = LOWER(?)", (email.strip(),)).fetchone()
+    if not row:
+        conn.close()
+        return False, "Akun tidak ditemukan di database."
+    if row["password"] != password_lama.strip():
+        conn.close()
+        return False, "Kata sandi lama tidak sesuai."
+    conn.execute("UPDATE users SET password = ? WHERE LOWER(email) = LOWER(?)", (password_baru.strip(), email.strip()))
+    commit_and_close(conn)
+    return True, "Kata sandi berhasil diubah dan tersimpan permanen di database!"
+
+
+def generate_otp_reset(email: str) -> str:
+    """Membuat kode OTP 6 digit untuk lupa password dan menyimpannya ke tabel users."""
+    init_db()
+    otp = str(random.randint(100000, 999999))
+    conn = get_connection()
+    conn.execute("UPDATE users SET otp_code = ? WHERE LOWER(email) = LOWER(?)", (otp, email.strip()))
+    commit_and_close(conn)
+    return otp
+
+
+def verify_otp_reset_password(email: str, otp: str, password_baru: str) -> bool:
+    """Memverifikasi kode OTP lalu memperbarui kata sandi baru ke database SQLite."""
+    init_db()
+    conn = get_connection()
+    row = conn.execute("SELECT otp_code FROM users WHERE LOWER(email) = LOWER(?)", (email.strip(),)).fetchone()
+    if row and row["otp_code"] and row["otp_code"] == otp.strip():
+        conn.execute(
+            "UPDATE users SET password = ?, otp_code = '' WHERE LOWER(email) = LOWER(?)",
+            (password_baru.strip(), email.strip()),
+        )
+        commit_and_close(conn)
+        return True
+    conn.close()
+    return False
+
+
+def get_paket_detail(kode_paket: str) -> dict:
+    """Mengambil konfigurasi jumlah soal & durasi dari tabel paket_tryout."""
+    init_db()
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT kode_paket, nama_paket, jumlah_soal, durasi_menit, harga FROM paket_tryout WHERE kode_paket = ?",
+        (kode_paket,),
+    ).fetchone()
+    conn.close()
+    if row:
+        return dict(row)
+    return {
+        "kode_paket": kode_paket,
+        "nama_paket": "SKD 110 Butir (Default)",
+        "jumlah_soal": 110,
+        "durasi_menit": 100,
+        "harga": 0,
+    }
+
+
+def fetch_exam_questions(target_count: int = 110) -> list:
+    """Menarik soal langsung dari tabel bank_soal dan melengkapi tepat sesuai target_count paket."""
+    init_db()
+    conn = get_connection()
+    rows = conn.execute(
+        "SELECT id, kategori, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci FROM bank_soal ORDER BY id ASC"
+    ).fetchall()
+    conn.close()
+
+    base_questions = [dict(r) for r in rows]
+    if not base_questions:
+        return [
+            {
+                "kategori": "TWK" if i <= 30 else ("TIU" if i <= 65 else "TKP"),
+                "pertanyaan": f"Soal Try Out CAT BKN nomor {i} (tambahkan soal melalui menu Bank Soal Admin).",
+                "opsi": ["A. Pilihan A", "B. Pilihan B", "C. Pilihan C", "D. Pilihan D", "E. Pilihan E"],
+                "kunci": "A",
+            }
+            for i in range(1, target_count + 1)
+        ]
+
+    exam_list = []
+    for i in range(target_count):
+        q = base_questions[i % len(base_questions)]
+        exam_list.append({
+            "kategori": q["kategori"],
+            "pertanyaan": f"[No. {i + 1}] {q['pertanyaan']}",
+            "opsi": [
+                f"A. {q['opsi_a']}",
+                f"B. {q['opsi_b']}",
+                f"C. {q['opsi_c']}",
+                f"D. {q['opsi_d']}",
+                f"E. {q['opsi_e']}",
+            ],
+            "kunci": q["kunci"],
+        })
+    return exam_list
+
+
+def ensure_db_persisted_stats() -> dict:
+    """Mengembalikan ringkasan jumlah baris seluruh tabel database untuk audit."""
+    init_db()
+    conn = get_connection()
+    tables = ["users", "paket_tryout", "bank_soal", "berita_pengumuman", "master_settings", "riwayat_ujian"]
+    stats = {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in tables}
+    conn.close()
+    return stats

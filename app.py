@@ -1,0 +1,259 @@
+"""Aplikasi Utama Sahabat Try Out CPNS 2026 — Dashboard Publik, Member & Admin."""
+
+import pandas as pd
+import streamlit as st
+
+from config_regulasi import APP_TITLE, APP_SUBTITLE
+from database import (
+    init_db,
+    get_connection,
+    register_member,
+    authenticate_user,
+    generate_otp_reset,
+    verify_otp_reset_password,
+    update_user_profile,
+    verify_and_change_password,
+    get_paket_detail,
+    fetch_exam_questions,
+)
+from ui_theme import inject_premium_css, render_hero
+from cat_engine import render_cat_exam_interface
+from admin_panel import render_admin_operator_workspace
+
+st.set_page_config(page_title=APP_TITLE, page_icon="🎯", layout="wide")
+init_db()
+inject_premium_css()
+
+if "user_info" not in st.session_state:
+    st.session_state["user_info"] = None
+
+render_hero(APP_TITLE, APP_SUBTITLE, badge="MULTI-ROLE UI • TERINTEGRASI DATABASE")
+
+# ==============================================================================
+# HALAMAN DASHBOARD PUBLIK (SEBELUM LOGIN)
+# ==============================================================================
+if st.session_state["user_info"] is None:
+    _, col_center, _ = st.columns([1, 2.2, 1])
+    with col_center:
+        tab_login, tab_register, tab_forgot = st.tabs([
+            "🔐 Masuk Akun",
+            "📝 Daftar Member Baru",
+            "🔑 Lupa Password",
+        ])
+
+        with tab_login:
+            with st.form("form_login"):
+                l_email = st.text_input("Email", placeholder="admin@sahabatcpns.id")
+                l_pass = st.text_input("Kata Sandi", type="password", placeholder="admin123")
+                if st.form_submit_button("Masuk ke Dashboard", type="primary", use_container_width=True):
+                    user = authenticate_user(l_email, l_pass)
+                    if user:
+                        st.session_state["user_info"] = user
+                        st.success(f"Selamat datang, {user['nama']}!")
+                        st.rerun()
+                    else:
+                        st.error("Email atau kata sandi tidak ditemukan di database.")
+
+            st.caption("Akun Demo Cepat:")
+            d1, d2, d3 = st.columns(3)
+            with d1:
+                if st.button("👑 Admin Utama", use_container_width=True):
+                    st.session_state["user_info"] = authenticate_user("admin@sahabatcpns.id", "admin123")
+                    st.rerun()
+            with d2:
+                if st.button("⭐ Member Gold", use_container_width=True):
+                    st.session_state["user_info"] = authenticate_user("budi@sahabatcpns.id", "123456")
+                    st.rerun()
+            with d3:
+                if st.button("🎯 SKD Reguler", use_container_width=True):
+                    st.session_state["user_info"] = authenticate_user("siti@sahabatcpns.id", "123456")
+                    st.rerun()
+
+        with tab_register:
+            conn = get_connection()
+            df_pkt_opt = pd.read_sql_query("SELECT kode_paket, nama_paket FROM paket_tryout", conn)
+            conn.close()
+            opsi_pkt = [f"{r['kode_paket']} — {r['nama_paket']}" for _, r in df_pkt_opt.iterrows()] or ["PKT-SKD-110 — SKD Reguler"]
+            with st.form("form_register"):
+                r_nama = st.text_input("Nama Lengkap")
+                r_email = st.text_input("Email Aktif")
+                r_pass = st.text_input("Kata Sandi", type="password")
+                r_pkt = st.selectbox("Pilih Paket Try Out", opsi_pkt)
+                if st.form_submit_button("Daftar & Simpan ke Database", type="primary", use_container_width=True):
+                    kode_pilih = r_pkt.split(" — ")[0]
+                    ok, msg = register_member(r_nama, r_email, r_pass, kode_pilih)
+                    if ok:
+                        st.success(msg)
+                    else:
+                        st.error(msg)
+
+        with tab_forgot:
+            st.write("Masukkan email terdaftar untuk membuat kode OTP reset kata sandi.")
+            with st.form("form_request_otp"):
+                fp_email = st.text_input("Email Terdaftar", placeholder="nama@email.com")
+                if st.form_submit_button("📩 Kirim Kode OTP", use_container_width=True):
+                    if fp_email.strip():
+                        otp_gen = generate_otp_reset(fp_email)
+                        st.info(f"Kode OTP simulasi Anda (tersimpan di DB): **{otp_gen}**")
+            with st.form("form_verify_otp"):
+                v_email = st.text_input("Konfirmasi Email", placeholder="nama@email.com")
+                v_otp = st.text_input("Kode OTP (6 Digit)")
+                v_pass = st.text_input("Kata Sandi Baru", type="password")
+                if st.form_submit_button("🔄 Reset Kata Sandi", type="primary", use_container_width=True):
+                    if verify_otp_reset_password(v_email, v_otp, v_pass):
+                        st.success("Kata sandi berhasil diperbarui di database! Silakan login kembali.")
+                    else:
+                        st.error("Email atau kode OTP tidak cocok.")
+
+    st.markdown("---")
+    dash_tab_paket, dash_tab_berita, dash_tab_pengumuman, dash_tab_kilat = st.tabs([
+        "📦 Informasi Paket Try Out",
+        "📰 Berita Terbaru",
+        "📢 Pengumuman Resmi",
+        "⚡ Simulasi Kilat CAT SKD (10 Soal • 10 Menit)",
+    ])
+
+    with dash_tab_paket:
+        st.subheader("📦 Pilihan Paket Try Out Resmi (Tersinkronisasi Database)")
+        conn = get_connection()
+        df_pkt_pub = pd.read_sql_query("SELECT kode_paket, nama_paket, jumlah_soal, durasi_menit, harga FROM paket_tryout", conn)
+        conn.close()
+        if df_pkt_pub.empty:
+            st.info("Belum ada paket aktif di database.")
+        else:
+            cols_pkt = st.columns(min(3, len(df_pkt_pub)))
+            for idx, r in df_pkt_pub.iterrows():
+                with cols_pkt[idx % len(cols_pkt)]:
+                    st.markdown(
+                        f"""
+                        <div style="border:1px solid #E2E8F0; border-top:4px solid #4F46E5; border-radius:12px; padding:1rem; margin-bottom:0.8rem; background:#FFFFFF;">
+                            <div style="font-weight:800; color:#0A192F; font-size:1.05rem;">{r['nama_paket']}</div>
+                            <div style="color:#4F46E5; font-size:0.85rem; margin:0.2rem 0;">Kode: {r['kode_paket']}</div>
+                            <div style="color:#334155; font-size:0.9rem;">📝 {r['jumlah_soal']} Butir • ⏱️ {r['durasi_menit']} Menit</div>
+                            <div style="font-weight:700; color:#0D9488; margin-top:0.5rem;">Rp {int(r['harga']):,}</div>
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
+
+    with dash_tab_berita:
+        st.subheader("📰 Berita & Informasi CPNS 2026")
+        conn = get_connection()
+        df_brt = pd.read_sql_query("SELECT judul, kategori, isi FROM berita_pengumuman WHERE LOWER(kategori)='berita' ORDER BY id DESC", conn)
+        conn.close()
+        if df_brt.empty:
+            st.info("Belum ada berita terbaru di database.")
+        else:
+            for _, r in df_brt.iterrows():
+                with st.expander(f"📰 {r['judul']}", expanded=True):
+                    st.write(r["isi"])
+
+    with dash_tab_pengumuman:
+        st.subheader("📢 Pengumuman Resmi Sistem")
+        conn = get_connection()
+        df_pgm = pd.read_sql_query("SELECT judul, kategori, isi FROM berita_pengumuman WHERE LOWER(kategori)!='berita' ORDER BY id DESC", conn)
+        conn.close()
+        if df_pgm.empty:
+            st.info("Belum ada pengumuman aktif di database.")
+        else:
+            for _, r in df_pgm.iterrows():
+                st.warning(f"**{r['judul']}**\n\n{r['isi']}")
+
+    with dash_tab_kilat:
+        soal_kilat_db = fetch_exam_questions(target_count=10)
+        render_cat_exam_interface(
+            "Simulasi Kilat CAT SKD (10 Soal • 10 Menit)",
+            soal_kilat_db,
+            duration_minutes=10,
+            session_prefix="kilat_publik",
+        )
+
+# ==============================================================================
+# RUANG KERJA SETELAH LOGIN (MULTI-ROLE)
+# ==============================================================================
+else:
+    user = st.session_state["user_info"]
+    st.sidebar.markdown(f"### 👤 {user.get('nama')}")
+    st.sidebar.caption(f"Role: **{user.get('role')}** | Status: **{user.get('status')}**")
+
+    nav_items = [
+        "⚡ Simulasi Kilat CAT SKD (10 Soal • 10 Menit)",
+        "🎯 Ruang Try Out Member — SKD 110 Butir",
+        "👤 Edit Profil & Ubah Password",
+    ]
+    if user.get("role") in ("Admin", "Operator"):
+        nav_items.append("🛡️ Panel Admin & Operator")
+
+    menu = st.sidebar.radio("Navigasi Utama", nav_items)
+    if st.sidebar.button("🚪 Keluar / Ganti Akun", use_container_width=True):
+        st.session_state["user_info"] = None
+        st.rerun()
+
+    if menu == "⚡ Simulasi Kilat CAT SKD (10 Soal • 10 Menit)":
+        soal_kilat_db = fetch_exam_questions(target_count=10)
+        render_cat_exam_interface(
+            "Simulasi Kilat CAT SKD (10 Soal • 10 Menit)",
+            soal_kilat_db,
+            duration_minutes=10,
+            session_prefix="kilat_member",
+        )
+
+    elif menu == "🎯 Ruang Try Out Member — SKD 110 Butir":
+        kode_pkt = user.get("kode_paket_terpilih", "PKT-SKD-110")
+        detail_pkt = get_paket_detail(kode_pkt)
+        st.info(
+            f"📦 Paket Aktif Anda: **{detail_pkt['nama_paket']}** (`{detail_pkt['kode_paket']}`) — "
+            f"**{detail_pkt['jumlah_soal']} Butir** | **{detail_pkt['durasi_menit']} Menit**"
+        )
+        soal_paket = fetch_exam_questions(target_count=int(detail_pkt["jumlah_soal"]))
+        render_cat_exam_interface(
+            f"Ruang Try Out Member — {detail_pkt['nama_paket']}",
+            soal_paket,
+            duration_minutes=int(detail_pkt["durasi_menit"]),
+            session_prefix=kode_pkt,
+        )
+        with st.expander("📊 Riwayat Skor Ujian Saya (Tersimpan di Database)"):
+            conn = get_connection()
+            df_riw = pd.read_sql_query(
+                "SELECT kode_paket, skor_total, waktu_selesai FROM riwayat_ujian WHERE user_id = ? ORDER BY id DESC",
+                conn,
+                params=(user.get("id"),),
+            )
+            conn.close()
+            if df_riw.empty:
+                st.caption("Belum ada riwayat ujian tersimpan untuk akun ini.")
+            else:
+                st.dataframe(df_riw, use_container_width=True, hide_index=True)
+
+    elif menu == "👤 Edit Profil & Ubah Password":
+        st.subheader("👤 Edit Profil & Ubah Password")
+        tab_prof, tab_pwd = st.tabs(["📝 Edit Profil", "🔐 Ubah Password"])
+        with tab_prof:
+            with st.form("form_edit_profil"):
+                ep_nama = st.text_input("Nama Lengkap", value=user.get("nama", ""))
+                st.text_input("Email (ID Login)", value=user.get("email", ""), disabled=True)
+                st.text_input("Role / Hak Akses", value=user.get("role", ""), disabled=True)
+                if st.form_submit_button("💾 Simpan Perubahan Profil", type="primary"):
+                    update_user_profile(user.get("email", ""), ep_nama, "")
+                    st.session_state["user_info"]["nama"] = ep_nama.strip() or user.get("nama")
+                    st.success("Profil berhasil diperbarui dan tersimpan permanen di database!")
+                    st.rerun()
+        with tab_pwd:
+            with st.form("form_ubah_password"):
+                old_p = st.text_input("Kata Sandi Lama", type="password")
+                new_p = st.text_input("Kata Sandi Baru", type="password")
+                conf_p = st.text_input("Konfirmasi Kata Sandi Baru", type="password")
+                if st.form_submit_button("🔄 Ubah Password Permanen", type="primary"):
+                    if not new_p.strip():
+                        st.error("Kata sandi baru tidak boleh kosong.")
+                    elif new_p != conf_p:
+                        st.error("Konfirmasi kata sandi baru tidak cocok.")
+                    else:
+                        ok, msg = verify_and_change_password(user.get("email", ""), old_p, new_p)
+                        if ok:
+                            st.success(msg)
+                        else:
+                            st.error(msg)
+
+    elif menu == "🛡️ Panel Admin & Operator":
+        render_admin_operator_workspace(user)

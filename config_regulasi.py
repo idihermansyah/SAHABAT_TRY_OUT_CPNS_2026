@@ -1,0 +1,30 @@
+"""Konfigurasi Visual, Tipografi, dan Regulasi CAT BKN 2026."""
+
+APP_TITLE = "Sahabat Try Out CPNS 2026"
+APP_SUBTITLE = "Platform Simulasi CAT BKN Multi-Role • Super Elegan & Terintegrasi Database"
+REGULASI_REF = "KepmenPANRB No. 674 Tahun 2026"
+
+THEME = {
+    "navy": "#0A192F",
+    "indigo": "#4F46E5",
+    "gold": "#F59E0B",
+    "teal": "#0D9488",
+    "bg_light": "#F8FAFC",
+    "surface": "#FFFFFF",
+    "text_main": "#0F172A",
+    "text_muted": "#475569",
+    "border": "#E2E8F0",
+}
+
+PASSING_GRADE_SKD = {
+    "TWK": 65,
+    "TIU": 80,
+    "TKP": 166,
+}
+
+DEFAULT_ROLES = [
+    "SKD Reguler",
+    "SKD & SKB Gold",
+    "Operator",
+    "Admin",
+]
