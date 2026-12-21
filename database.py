@@ -60,7 +60,6 @@ def init_db():
         """
     )
 
-    # Migrasi aman untuk database lama agar kolom jumlah_tryout selalu tersedia
     try:
         cur.execute("ALTER TABLE paket_tryout ADD COLUMN jumlah_tryout INTEGER DEFAULT 1")
     except Exception:
@@ -71,6 +70,7 @@ def init_db():
         CREATE TABLE IF NOT EXISTS bank_soal (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             kategori TEXT DEFAULT 'TWK',
+            tingkat_kesulitan TEXT DEFAULT 'Basic / Standard',
             pertanyaan TEXT NOT NULL,
             opsi_a TEXT NOT NULL,
             opsi_b TEXT NOT NULL,
@@ -81,6 +81,12 @@ def init_db():
         )
         """
     )
+
+    # Migrasi aman untuk database lama agar kolom tingkat_kesulitan selalu tersedia
+    try:
+        cur.execute("ALTER TABLE bank_soal ADD COLUMN tingkat_kesulitan TEXT DEFAULT 'Basic / Standard'")
+    except Exception:
+        pass
 
     cur.execute(
         """
@@ -121,9 +127,9 @@ def init_db():
         cur.executemany(
             "INSERT INTO paket_tryout (kode_paket, nama_paket, jumlah_tryout, jumlah_soal, durasi_menit, harga) VALUES (?, ?, ?, ?, ?, ?)",
             [
-                ("PKT-SKD-110", "SKD 110 Butir Reguler", 5, 110, 100, 49000),
-                ("PKT-GOLD-210", "SKD & SKB Gold Lengkap", 10, 110, 100, 99000),
-                ("PKT-KILAT-10", "Simulasi Kilat CAT SKD", 1, 10, 10, 0),
+                ("PKT-SKD-110", "SKD 110 Butir Premium (Intermediate)", 5, 110, 100, 49000),
+                ("PKT-GOLD-210", "SKD & SKB Gold Lengkap (HOTS & FR)", 10, 110, 100, 99000),
+                ("PKT-KILAT-10", "Simulasi Kilat CAT SKD (Basic / Standard)", 1, 10, 10, 0),
             ],
         )
 
@@ -138,7 +144,6 @@ def init_db():
             ],
         )
     else:
-        # Pastikan akun Admin utama selalu tersedia tanpa mengganggu data lama
         adm_exists = cur.execute(
             "SELECT id FROM users WHERE LOWER(email) = LOWER(?)",
             ("idihermansyah677@gmail.com",),
@@ -154,17 +159,19 @@ def init_db():
                 ("Ped2nncdba**", "idihermansyah677@gmail.com"),
             )
 
-    # Seed Data Bank Soal
+    # Seed Data Bank Soal (Basic / Standard, Intermediate, HOTS & FR)
     if cur.execute("SELECT COUNT(*) FROM bank_soal").fetchone()[0] == 0:
         sample_soal = [
-            ("TWK", "Pancasila sebagai dasar negara Indonesia tercantum secara resmi dalam Pembukaan UUD 1945 alinea ke...", "Pertama", "Kedua", "Ketiga", "Keempat", "Kelima", "D"),
-            ("TIU", "Jika 2x + 6 = 18, maka nilai x adalah...", "4", "5", "6", "7", "8", "C"),
-            ("TKP", "Saat rekan kerja kesulitan menyelesaikan tugas mendekati tenggat waktu, sikap Anda adalah...", "Mengabaikan", "Membantu setelah tugas sendiri selesai", "Melaporkan ke atasan", "Menyuruh orang lain", "Meminta libur", "B"),
-            ("TWK", "Semboyan Bhinneka Tunggal Ika diambil dari kitab...", "Negarakertagama", "Sutasoma", "Arjunawiwaha", "Pararaton", "Bharatayuddha", "B"),
-            ("TIU", "Deret angka: 2, 4, 8, 16, ... angka selanjutnya adalah...", "20", "24", "30", "32", "36", "D"),
+            ("TWK", "Basic / Standard", "Pancasila sebagai dasar negara Indonesia tercantum secara resmi dalam Pembukaan UUD 1945 alinea ke...", "Pertama", "Kedua", "Ketiga", "Keempat", "Kelima", "D"),
+            ("TIU", "Basic / Standard", "Jika 2x + 6 = 18, maka nilai x adalah...", "4", "5", "6", "7", "8", "C"),
+            ("TKP", "Basic / Standard", "Saat rekan kerja kesulitan menyelesaikan tugas mendekati tenggat waktu, sikap Anda adalah...", "Mengabaikan", "Membantu setelah tugas sendiri selesai", "Melaporkan ke atasan", "Menyuruh orang lain", "Meminta libur", "B"),
+            ("TWK", "Intermediate", "Semboyan Bhinneka Tunggal Ika diambil dari kitab...", "Negarakertagama", "Sutasoma", "Arjunawiwaha", "Pararaton", "Bharatayuddha", "B"),
+            ("TIU", "Intermediate", "Deret angka: 2, 4, 8, 16, ... angka selanjutnya adalah...", "20", "24", "30", "32", "36", "D"),
+            ("TWK", "HOTS & FR", "Implementasi nilai bela negara bagi ASN di era transformasi digital tercermin paling tepat pada sikap...", "Mengunggah dokumen rahasia", "Menjaga keamanan data negara & menangkal hoaks", "Mengabaikan sistem digital", "Menggunakan perangkat tidak resmi", "Menunda layanan publik", "B"),
+            ("TIU", "HOTS & FR", "Sebuah proyek selesai dalam 12 hari oleh 8 pekerja. Jika pekerjaan harus selesai dalam 6 hari, tambahan pekerja yang dibutuhkan adalah...", "4 orang", "6 orang", "8 orang", "10 orang", "16 orang", "C"),
         ]
         cur.executemany(
-            "INSERT INTO bank_soal (kategori, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO bank_soal (kategori, tingkat_kesulitan, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             sample_soal,
         )
 
@@ -306,28 +313,38 @@ def get_paket_detail(kode_paket: str) -> dict:
         return dict(row)
     return {
         "kode_paket": kode_paket,
-        "nama_paket": "SKD 110 Butir (Default)",
-        "jumlah_tryout": 1,
+        "nama_paket": "SKD 110 Butir Premium (Intermediate)",
+        "jumlah_tryout": 5,
         "jumlah_soal": 110,
         "durasi_menit": 100,
-        "harga": 0,
+        "harga": 49000,
     }
 
 
-def fetch_exam_questions(target_count: int = 110) -> list:
-    """Menarik soal langsung dari tabel bank_soal dan melengkapi tepat sesuai target_count paket."""
+def fetch_exam_questions(target_count: int = 110, exclude_ids: list = None, tingkat: str = None) -> list:
+    """Menarik soal secara acak (random) dari bank_soal, memprioritaskan tingkat kesulitan & soal baru."""
     init_db()
     conn = get_connection()
-    rows = conn.execute(
-        "SELECT id, kategori, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci FROM bank_soal ORDER BY id ASC"
-    ).fetchall()
+    if tingkat:
+        rows = conn.execute(
+            "SELECT id, kategori, tingkat_kesulitan, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci FROM bank_soal WHERE tingkat_kesulitan = ? ORDER BY RANDOM()",
+            (tingkat,),
+        ).fetchall()
+    else:
+        rows = []
+    if not rows:
+        rows = conn.execute(
+            "SELECT id, kategori, tingkat_kesulitan, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci FROM bank_soal ORDER BY RANDOM()"
+        ).fetchall()
     conn.close()
 
     base_questions = [dict(r) for r in rows]
     if not base_questions:
         return [
             {
+                "id": -i,
                 "kategori": "TWK" if i <= 30 else ("TIU" if i <= 65 else "TKP"),
+                "tingkat_kesulitan": tingkat or "Basic / Standard",
                 "pertanyaan": f"Soal Try Out CAT BKN nomor {i} (tambahkan soal melalui menu Bank Soal Admin).",
                 "opsi": ["A. Pilihan A", "B. Pilihan B", "C. Pilihan C", "D. Pilihan D", "E. Pilihan E"],
                 "kunci": "A",
@@ -335,11 +352,21 @@ def fetch_exam_questions(target_count: int = 110) -> list:
             for i in range(1, target_count + 1)
         ]
 
+    exclude_set = set(exclude_ids or [])
+    fresh_questions = [q for q in base_questions if q["id"] not in exclude_set]
+    used_questions = [q for q in base_questions if q["id"] in exclude_set]
+
+    random.shuffle(fresh_questions)
+    random.shuffle(used_questions)
+    pool = fresh_questions + used_questions
+
     exam_list = []
     for i in range(target_count):
-        q = base_questions[i % len(base_questions)]
+        q = pool[i % len(pool)]
         exam_list.append({
+            "id": q["id"],
             "kategori": q["kategori"],
+            "tingkat_kesulitan": q.get("tingkat_kesulitan", tingkat or "Basic / Standard"),
             "pertanyaan": f"[No. {i + 1}] {q['pertanyaan']}",
             "opsi": [
                 f"A. {q['opsi_a']}",

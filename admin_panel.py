@@ -1,7 +1,9 @@
 """Panel Admin & Operator: 5 Modul CRUD Lengkap dengan Cari, Reset, Filter, Ceklis, Ceklis All, Edit, Hapus."""
 
+import io
 import pandas as pd
 import streamlit as st
+from config_regulasi import TINGKAT_SOAL_OPTIONS
 from database import get_connection, commit_and_close
 
 
@@ -183,7 +185,67 @@ def render_admin_operator_workspace(user_info: dict):
     with t3:
         st.subheader("📚 Bank Soal & Impor Excel")
         with st.expander("📤 Impor Soal dari Excel (.xlsx) / CSV"):
-            st.caption("Kolom wajib: `kategori`, `pertanyaan`, `opsi_a`, `opsi_b`, `opsi_c`, `opsi_d`, `opsi_e`, `kunci`")
+            st.caption("Kolom wajib: `kategori`, `tingkat_kesulitan`, `pertanyaan`, `opsi_a`, `opsi_b`, `opsi_c`, `opsi_d`, `opsi_e`, `kunci`")
+
+            df_template = pd.DataFrame([
+                {
+                    "kategori": "TWK",
+                    "tingkat_kesulitan": "Basic / Standard",
+                    "pertanyaan": "Contoh soal Basic / Standard (Simulasi Kilat): Dasar negara Indonesia adalah...",
+                    "opsi_a": "Pancasila",
+                    "opsi_b": "UUD 1945",
+                    "opsi_c": "Bhinneka Tunggal Ika",
+                    "opsi_d": "NKRI",
+                    "opsi_e": "Sumpah Pemuda",
+                    "kunci": "A",
+                },
+                {
+                    "kategori": "TIU",
+                    "tingkat_kesulitan": "Intermediate",
+                    "pertanyaan": "Contoh soal Intermediate (Member Premium): Hasil dari 15 + 25 adalah...",
+                    "opsi_a": "30",
+                    "opsi_b": "35",
+                    "opsi_c": "40",
+                    "opsi_d": "45",
+                    "opsi_e": "50",
+                    "kunci": "C",
+                },
+                {
+                    "kategori": "TKP",
+                    "tingkat_kesulitan": "HOTS & FR",
+                    "pertanyaan": "Contoh soal HOTS & FR (Member Gold): Ketika melihat antrean panjang layanan publik, sikap Anda adalah...",
+                    "opsi_a": "Menyerobot antrean",
+                    "opsi_b": "Mengantre dengan tertib dan membantu mengarahkan lansia",
+                    "opsi_c": "Marah-marah",
+                    "opsi_d": "Pulang",
+                    "opsi_e": "Menyuruh orang lain",
+                    "kunci": "B",
+                },
+            ])
+            excel_buffer = io.BytesIO()
+            with pd.ExcelWriter(excel_buffer, engine="openpyxl") as writer:
+                df_template.to_excel(writer, index=False, sheet_name="Template_Soal")
+            excel_bytes = excel_buffer.getvalue()
+            csv_bytes = df_template.to_csv(index=False).encode("utf-8")
+
+            col_dl1, col_dl2 = st.columns(2)
+            with col_dl1:
+                st.download_button(
+                    label="📥 Download Template Soal (.xlsx)",
+                    data=excel_bytes,
+                    file_name="template_bank_soal_cpns.xlsx",
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    use_container_width=True,
+                )
+            with col_dl2:
+                st.download_button(
+                    label="📥 Download Template Soal (.csv)",
+                    data=csv_bytes,
+                    file_name="template_bank_soal_cpns.csv",
+                    mime="text/csv",
+                    use_container_width=True,
+                )
+
             up_file = st.file_uploader("Unggah berkas soal", type=["xlsx", "csv"], key="uploader_bank_soal")
             if up_file is not None and st.button("🚀 Impor ke Database SQLite", type="primary"):
                 try:
@@ -192,9 +254,10 @@ def render_admin_operator_workspace(user_info: dict):
                     inserted = 0
                     for _, r in df_imp.iterrows():
                         c.execute(
-                            "INSERT INTO bank_soal (kategori, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                            "INSERT INTO bank_soal (kategori, tingkat_kesulitan, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                             (
                                 str(r.get("kategori", "TWK")),
+                                str(r.get("tingkat_kesulitan", "Basic / Standard")),
                                 str(r.get("pertanyaan", "")),
                                 str(r.get("opsi_a", "")),
                                 str(r.get("opsi_b", "")),
@@ -213,7 +276,11 @@ def render_admin_operator_workspace(user_info: dict):
 
         with st.expander("➕ Tambah Soal Manual"):
             with st.form("form_add_soal"):
-                s_kat = st.selectbox("Kategori", ["TWK", "TIU", "TKP", "SKB"])
+                cs1, cs2 = st.columns(2)
+                with cs1:
+                    s_kat = st.selectbox("Kategori", ["TWK", "TIU", "TKP", "SKB"])
+                with cs2:
+                    s_tkt = st.selectbox("Tingkat Kesulitan", TINGKAT_SOAL_OPTIONS)
                 s_tanya = st.text_area("Pertanyaan")
                 ca, cb = st.columns(2)
                 with ca:
@@ -226,20 +293,23 @@ def render_admin_operator_workspace(user_info: dict):
                     kunci = st.selectbox("Kunci", ["A", "B", "C", "D", "E"])
                 if st.form_submit_button("Simpan Soal", type="primary") and s_tanya:
                     c = get_connection()
-                    c.execute("INSERT INTO bank_soal (kategori, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (s_kat, s_tanya, oa, ob, oc, od, oe, kunci))
+                    c.execute(
+                        "INSERT INTO bank_soal (kategori, tingkat_kesulitan, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (s_kat, s_tkt, s_tanya, oa, ob, oc, od, oe, kunci),
+                    )
                     commit_and_close(c)
                     st.success("Soal berhasil disimpan ke database!")
                     st.rerun()
 
         conn = get_connection()
-        df_soal = pd.read_sql_query("SELECT id, kategori, pertanyaan, kunci FROM bank_soal ORDER BY id DESC", conn)
+        df_soal = pd.read_sql_query("SELECT id, kategori, tingkat_kesulitan, pertanyaan, kunci FROM bank_soal ORDER BY id DESC", conn)
         conn.close()
-        q, f_kat = render_search_filter_bar("soal", "Filter Kategori", ["TWK", "TIU", "TKP", "SKB"])
+        q, f_tkt = render_search_filter_bar("soal", "Filter Tingkat Kesulitan", TINGKAT_SOAL_OPTIONS)
         if q:
             df_soal = df_soal[df_soal.apply(lambda r: q in str(r.values).lower(), axis=1)]
-        if f_kat != "Semua":
-            df_soal = df_soal[df_soal["kategori"] == f_kat]
-        render_selectable_grid("soal", df_soal, "id", ["kategori", "pertanyaan", "kunci"], "bank_soal")
+        if f_tkt != "Semua":
+            df_soal = df_soal[df_soal["tingkat_kesulitan"] == f_tkt]
+        render_selectable_grid("soal", df_soal, "id", ["kategori", "tingkat_kesulitan", "pertanyaan", "kunci"], "bank_soal")
 
     # 4. BERITA & PENGUMUMAN
     with t4:

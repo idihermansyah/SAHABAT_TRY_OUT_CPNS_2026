@@ -31,7 +31,6 @@ if "user_info" not in st.session_state:
 if "public_auth_view" not in st.session_state:
     st.session_state["public_auth_view"] = None
 
-# Deteksi URL Khusus Admin (?admin=true)
 is_admin_portal = str(st.query_params.get("admin", "")).lower() in ("true", "1", "yes")
 
 # Top Navigation Bar di atas banner (Khusus halaman publik sebelum login)
@@ -146,7 +145,9 @@ elif st.session_state["user_info"] is None:
             elif active_view == "register":
                 st.subheader("📝 Daftar Member Baru")
                 st.info(
-                    f"💳 **Kontribusi Pengembangan Sistem (Paket Premium / Gold)**\n\n"
+                    f"💳 **Kontribusi Pengembangan Sistem**\n\n"
+                    f"• **Member Premium** — Tingkat Soal **Intermediate**\n"
+                    f"• **Member Gold** — Tingkat Soal **HOTS & FR**\n\n"
                     f"• **BRI:** `5733 0102 0163 535` a.n. **Idi Hermansyah**\n"
                     f"• **BSI:** `1171168879` a.n. **Idi Hermansyah**\n\n"
                     f"📲 **Wajib Verifikasi Via WhatsApp:** `{PAYMENT_CONFIG['wa_display']}`"
@@ -157,7 +158,7 @@ elif st.session_state["user_info"] is None:
                 opsi_pkt = [
                     f"{r['kode_paket']} — {r['nama_paket']} (Rp {int(r['harga']):,})"
                     for _, r in df_pkt_opt.iterrows()
-                ] or ["PKT-SKD-110 — SKD Reguler (Rp 49,000)"]
+                ] or ["PKT-SKD-110 — SKD 110 Butir Premium (Intermediate) (Rp 49,000)"]
                 with st.form("form_register"):
                     r_nama = st.text_input("Nama Lengkap")
                     r_email = st.text_input("Email Aktif")
@@ -256,10 +257,16 @@ elif st.session_state["user_info"] is None:
                 st.warning(f"**{r['judul']}**\n\n{r['isi']}")
 
     with dash_tab_kilat:
-        soal_kilat_db = fetch_exam_questions(target_count=10)
+        q_key_pub = "kilat_publik_active_questions"
+        if q_key_pub not in st.session_state:
+            st.session_state[q_key_pub] = fetch_exam_questions(
+                target_count=10,
+                exclude_ids=st.session_state.get("kilat_publik_used_ids", []),
+                tingkat="Basic / Standard",
+            )
         render_cat_exam_interface(
-            "Simulasi Kilat CAT SKD (10 Soal • 10 Menit)",
-            soal_kilat_db,
+            "Simulasi Kilat CAT SKD (10 Soal • 10 Menit) — Tingkat Basic / Standard",
+            st.session_state[q_key_pub],
             duration_minutes=10,
             session_prefix="kilat_publik",
         )
@@ -289,10 +296,16 @@ else:
         st.rerun()
 
     if menu == "⚡ Simulasi Kilat CAT SKD (10 Soal • 10 Menit)":
-        soal_kilat_db = fetch_exam_questions(target_count=10)
+        q_key_mem = "kilat_member_active_questions"
+        if q_key_mem not in st.session_state:
+            st.session_state[q_key_mem] = fetch_exam_questions(
+                target_count=10,
+                exclude_ids=st.session_state.get("kilat_member_used_ids", []),
+                tingkat="Basic / Standard",
+            )
         render_cat_exam_interface(
-            "Simulasi Kilat CAT SKD (10 Soal • 10 Menit)",
-            soal_kilat_db,
+            "Simulasi Kilat CAT SKD (10 Soal • 10 Menit) — Tingkat Basic / Standard",
+            st.session_state[q_key_mem],
             duration_minutes=10,
             session_prefix="kilat_member",
         )
@@ -300,14 +313,22 @@ else:
     elif menu == "🎯 Ruang Try Out Member — SKD 110 Butir":
         kode_pkt = user.get("kode_paket_terpilih", "PKT-SKD-110")
         detail_pkt = get_paket_detail(kode_pkt)
+        tingkat_member = "HOTS & FR" if "GOLD" in kode_pkt.upper() or "GOLD" in str(user.get("role", "")).upper() else "Intermediate"
         st.info(
             f"📦 Paket Aktif Anda: **{detail_pkt['nama_paket']}** (`{detail_pkt['kode_paket']}`) — "
-            f"**{detail_pkt.get('jumlah_tryout', 1)}x Try Out** | **{detail_pkt['jumlah_soal']} Butir** | **{detail_pkt['durasi_menit']} Menit**"
+            f"Tingkat Soal: **{tingkat_member}** | **{detail_pkt.get('jumlah_tryout', 1)}x Try Out** | "
+            f"**{detail_pkt['jumlah_soal']} Butir** | **{detail_pkt['durasi_menit']} Menit**"
         )
-        soal_paket = fetch_exam_questions(target_count=int(detail_pkt["jumlah_soal"]))
+        q_key_pkt = f"{kode_pkt}_active_questions"
+        if q_key_pkt not in st.session_state:
+            st.session_state[q_key_pkt] = fetch_exam_questions(
+                target_count=int(detail_pkt["jumlah_soal"]),
+                exclude_ids=st.session_state.get(f"{kode_pkt}_used_ids", []),
+                tingkat=tingkat_member,
+            )
         render_cat_exam_interface(
-            f"Ruang Try Out Member — {detail_pkt['nama_paket']}",
-            soal_paket,
+            f"Ruang Try Out Member — {detail_pkt['nama_paket']} ({tingkat_member})",
+            st.session_state[q_key_pkt],
             duration_minutes=int(detail_pkt["durasi_menit"]),
             session_prefix=kode_pkt,
         )

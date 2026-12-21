@@ -29,6 +29,12 @@ DEFAULT_ROLES = [
     "Admin",
 ]
 
+TINGKAT_SOAL_OPTIONS = [
+    "Basic / Standard",
+    "Intermediate",
+    "HOTS & FR",
+]
+
 PAYMENT_CONFIG = {
     "wa_number": "6285768229932",
     "wa_display": "0857-6822-9932",
