@@ -1,7 +1,9 @@
-"""Mesin Antarmuka Ujian CAT BKN Interaktif dengan Analisis, Visualisasi & Rekomendasi Materi."""
+"""Mesin Antarmuka Ujian CAT BKN Interaktif dengan Timer Real-Time JS, Analisis, Visualisasi & Rekomendasi Materi."""
 
+import time
 import pandas as pd
 import streamlit as st
+import streamlit.components.v1 as components
 from config_regulasi import PASSING_GRADE_SKD
 from database import save_exam_result
 
@@ -100,10 +102,7 @@ def analyze_exam_results(questions: list, answers: dict) -> dict:
 
 
 def render_cat_exam_interface(title: str, questions: list, duration_minutes: int = 100, session_prefix: str = "cat"):
-    """Menampilkan antarmuka ujian CAT interaktif dan menyimpan hasil ke SQLite."""
-    st.subheader(f"🖥️ {title}")
-    st.caption(f"Total Soal: **{len(questions)} Butir** | Durasi: **{duration_minutes} Menit** | Tersinkronisasi Database")
-
+    """Menampilkan antarmuka ujian bergaya CAT BKN Resmi (Header Status, Timer JS Real-Time, Panel Soal Kiri, Grid Navigasi Nomor Kanan)."""
     if not questions:
         st.warning("Belum ada soal tersedia pada database. Silakan tambahkan melalui menu Bank Soal Admin.")
         return
@@ -120,41 +119,150 @@ def render_cat_exam_interface(title: str, questions: list, duration_minutes: int
     if done_key not in st.session_state:
         st.session_state[done_key] = False
 
+    start_key = f"{session_prefix}_start_ts"
+    if start_key not in st.session_state:
+        st.session_state[start_key] = time.time()
+
+    total_seconds = max(60, int(duration_minutes) * 60)
+    elapsed_seconds = int(time.time() - st.session_state[start_key])
+    remaining_seconds = max(0, total_seconds - elapsed_seconds)
+
     total = len(questions)
     idx = max(0, min(st.session_state[idx_key], total - 1))
     q = questions[idx]
+    dijawab = len(st.session_state[ans_key])
+    belum = total - dijawab
 
-    st.progress((idx + 1) / total, text=f"Progres Pengerjaan: Soal {idx + 1} dari {total}")
-    st.markdown(f"**Kategori:** `{q.get('kategori', 'SKD')}` | **Tingkat:** `{q.get('tingkat_kesulitan', 'Basic / Standard')}`")
-    st.markdown(f"#### {q['pertanyaan']}")
-
-    prev_ans = st.session_state[ans_key].get(idx)
-    opsi_list = q["opsi"]
-    default_index = opsi_list.index(prev_ans) if prev_ans in opsi_list else None
-
-    pilihan = st.radio(
-        "Pilih jawaban terbaik Anda:",
-        opsi_list,
-        index=default_index,
-        key=f"{session_prefix}_radio_{idx}",
+    # --- HEADER STATUS BERGAYA CAT BKN RESMI ---
+    st.markdown(
+        f"""
+        <div style="background:linear-gradient(90deg, #0A192F 0%, #1E3A8A 100%); color:#FFFFFF; padding:0.9rem 1.25rem; border-radius:10px 10px 0 0; border-bottom:2px solid #F59E0B;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+                <div>
+                    <div style="font-size:0.75rem; color:#FCD34D; font-weight:700; letter-spacing:0.05em;">COMPUTER ASSISTED TEST (CAT) BKN</div>
+                    <div style="font-size:1.15rem; font-weight:800;">{title}</div>
+                </div>
+                <div style="display:flex; gap:1rem; font-size:0.88rem;">
+                    <span>📋 Total: <b>{total}</b></span>
+                    <span style="color:#6EE7B7;">✅ Dijawab: <b>{dijawab}</b></span>
+                    <span style="color:#FCA5A5;">⏳ Belum: <b>{belum}</b></span>
+                </div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
     )
-    if pilihan is not None:
-        st.session_state[ans_key][idx] = pilihan
 
-    col_prev, col_info, col_next, col_finish = st.columns([1.2, 1.5, 1.2, 1.5])
-    with col_prev:
-        if st.button("⬅️ Sebelumnya", disabled=(idx == 0), use_container_width=True, key=f"{session_prefix}_prev"):
-            st.session_state[idx_key] = max(0, idx - 1)
-            st.rerun()
-    with col_info:
-        dijawab = len(st.session_state[ans_key])
-        st.info(f"Terjawab: **{dijawab} / {total}**")
-    with col_next:
-        if st.button("Selanjutnya ➡️", disabled=(idx == total - 1), use_container_width=True, key=f"{session_prefix}_next"):
-            st.session_state[idx_key] = min(total - 1, idx + 1)
-            st.rerun()
-    with col_finish:
-        if st.button("✅ Selesai & Simpan Skor", type="primary", use_container_width=True, key=f"{session_prefix}_finish"):
+    # --- TIMER HITUNG MUNDUR WAKTU NYATA (JAVASCRIPT) ---
+    is_done = "true" if st.session_state.get(done_key) else "false"
+    components.html(
+        f"""
+        <div style="background:#0F172A; color:#F8FAFC; padding:0.55rem 1.2rem; border-radius:0 0 10px 10px; font-family:'Inter', system-ui, sans-serif; display:flex; justify-content:space-between; align-items:center; border-top:1px solid #334155;">
+            <span style="font-size:0.85rem; color:#CBD5E1; font-weight:600;">⏱️ SISA WAKTU UJIAN (REAL-TIME):</span>
+            <span id="cat-timer-{session_prefix}" style="font-size:1.2rem; font-weight:800; color:#FDE68A; letter-spacing:0.08em;">--:--:--</span>
+        </div>
+        <script>
+        (function() {{
+            let remaining = {remaining_seconds};
+            const isDone = {is_done};
+            const el = document.getElementById("cat-timer-{session_prefix}");
+            function renderTime(sec) {{
+                const h = Math.floor(sec / 3600);
+                const m = Math.floor((sec % 3600) / 60);
+                const s = sec % 60;
+                const fmt = (n) => String(n).padStart(2, '0');
+                el.textContent = fmt(h) + ":" + fmt(m) + ":" + fmt(s);
+                if (sec <= 300) {{
+                    el.style.color = "#F87171";
+                }}
+            }}
+            if (isDone) {{
+                el.textContent = "SELESAI";
+                el.style.color = "#34D399";
+                return;
+            }}
+            renderTime(remaining);
+            const interval = setInterval(function() {{
+                if (remaining <= 0) {{
+                    clearInterval(interval);
+                    el.textContent = "00:00:00 (WAKTU HABIS)";
+                    el.style.color = "#F87171";
+                    return;
+                }}
+                remaining -= 1;
+                renderTime(remaining);
+            }}, 1000);
+        }})();
+        </script>
+        """,
+        height=52,
+    )
+
+    # --- TATA LETAK 2 KOLOM: KIRI (SOAL) | KANAN (NAVIGASI NOMOR SOAL) ---
+    col_soal, col_nav = st.columns([3.1, 1.3], gap="large")
+
+    with col_soal:
+        st.markdown(
+            f"""
+            <div style="background:#F8FAFC; border:1px solid #CBD5E1; border-left:5px solid #4F46E5; padding:0.7rem 1rem; border-radius:8px; margin-bottom:0.8rem;">
+                <b>SOAL NO. {idx + 1}</b> &nbsp;|&nbsp; Kategori: <b>{q.get('kategori', 'SKD')}</b> &nbsp;|&nbsp; Tingkat: <b>{q.get('tingkat_kesulitan', 'Basic / Standard')}</b>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        st.markdown(f"#### {q['pertanyaan']}")
+
+        prev_ans = st.session_state[ans_key].get(idx)
+        opsi_list = q["opsi"]
+        default_index = opsi_list.index(prev_ans) if prev_ans in opsi_list else None
+
+        pilihan = st.radio(
+            "Pilih salah satu jawaban yang paling tepat:",
+            opsi_list,
+            index=default_index,
+            key=f"{session_prefix}_radio_{idx}",
+        )
+        if pilihan is not None:
+            st.session_state[ans_key][idx] = pilihan
+
+        st.markdown("---")
+        b_prev, b_save, b_skip = st.columns([1.1, 1.6, 1.3])
+        with b_prev:
+            if st.button("⬅️ Sebelumnya", disabled=(idx == 0), use_container_width=True, key=f"{session_prefix}_prev"):
+                st.session_state[idx_key] = max(0, idx - 1)
+                st.rerun()
+        with b_save:
+            if st.button("💾 Simpan & Lanjutkan", type="primary", use_container_width=True, key=f"{session_prefix}_next"):
+                if idx < total - 1:
+                    st.session_state[idx_key] = idx + 1
+                st.rerun()
+        with b_skip:
+            if st.button("⏭️ Lewati Soal Ini", disabled=(idx == total - 1), use_container_width=True, key=f"{session_prefix}_skip"):
+                st.session_state[idx_key] = min(total - 1, idx + 1)
+                st.rerun()
+
+    with col_nav:
+        st.markdown("##### 🗂️ Navigasi Nomor Soal")
+        st.caption("🟩 Dijawab  •  ⬜ Belum  •  🟦 Aktif")
+        cols_per_row = 5
+        for start in range(0, total, cols_per_row):
+            grid_cols = st.columns(cols_per_row)
+            for offset in range(cols_per_row):
+                q_num = start + offset
+                if q_num < total:
+                    with grid_cols[offset]:
+                        if q_num == idx:
+                            label = f"🟦 {q_num + 1}"
+                        elif q_num in st.session_state[ans_key]:
+                            label = f"🟩 {q_num + 1}"
+                        else:
+                            label = f"{q_num + 1}"
+                        if st.button(label, key=f"{session_prefix}_nav_{q_num}", use_container_width=True):
+                            st.session_state[idx_key] = q_num
+                            st.rerun()
+
+        st.markdown("---")
+        if st.button("✅ Selesai Ujian & Simpan Skor", type="primary", use_container_width=True, key=f"{session_prefix}_finish"):
             analysis = analyze_exam_results(questions, st.session_state[ans_key])
             user = st.session_state.get("user_info")
             uid = user.get("id") if isinstance(user, dict) else None
@@ -214,5 +322,6 @@ def render_cat_exam_interface(title: str, questions: list, duration_minutes: int
             st.session_state[ans_key] = {}
             st.session_state[idx_key] = 0
             st.session_state[done_key] = False
+            st.session_state[start_key] = time.time()
             st.session_state.pop(f"{session_prefix}_analysis", None)
             st.rerun()
