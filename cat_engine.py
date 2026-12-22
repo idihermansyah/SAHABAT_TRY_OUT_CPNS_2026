@@ -61,7 +61,7 @@ def parse_bobot_tkp(bobot_raw: str, huruf_jawab: str, kunci: str) -> int:
 
 
 def analyze_exam_results(questions: list, answers: dict) -> dict:
-    """Menghitung metrik presisi per kategori dengan pembobotan resmi SKD BKN (TWK/TIU: 5/0, TKP: 1-5/0)."""
+    """Menghitung metrik presisi per kategori dengan pembobotan resmi SKD BKN (TWK/TIU/SKB: 5/0, TKP: 1-5/0)."""
     total_q = len(questions)
     benar_total = 0
     salah_total = 0

@@ -3,7 +3,7 @@
 import io
 import pandas as pd
 import streamlit as st
-from config_regulasi import TINGKAT_SOAL_OPTIONS, PILIHAN_PAKET_OPTIONS
+from config_regulasi import DEFAULT_ROLES, TINGKAT_SOAL_OPTIONS, PILIHAN_PAKET_OPTIONS
 from database import get_connection, commit_and_close
 
 
@@ -29,8 +29,11 @@ def render_search_filter_bar(prefix: str, filter_label: str, filter_options: lis
 def render_selectable_grid(prefix: str, df: pd.DataFrame, id_col: str, display_cols: list, table_name: str, on_edit_callback=None):
     """Menampilkan data dengan ceklis satuan, Ceklis All, Batal Ceklis, Edit, Hapus satuan & massal."""
     sel_key = f"{prefix}_selected_ids"
+    edit_key = f"{prefix}_editing_id"
     if sel_key not in st.session_state:
         st.session_state[sel_key] = set()
+    if edit_key not in st.session_state:
+        st.session_state[edit_key] = None
 
     all_ids = df[id_col].tolist() if not df.empty else []
 
@@ -47,51 +50,60 @@ def render_selectable_grid(prefix: str, df: pd.DataFrame, id_col: str, display_c
         jml = len(st.session_state[sel_key])
         if st.button(f"🗑️ Hapus Terpilih ({jml})", key=f"{prefix}_del_bulk", disabled=(jml == 0), use_container_width=True):
             conn = get_connection()
-            for rid in list(st.session_state[sel_key]):
-                conn.execute(f"DELETE FROM {table_name} WHERE {id_col} = ?", (rid,))
+            placeholders = ",".join(["?"] * jml)
+            conn.execute(f"DELETE FROM {table_name} WHERE {id_col} IN ({placeholders})", list(st.session_state[sel_key]))
             commit_and_close(conn)
             st.session_state[sel_key] = set()
-            st.success(f"Berhasil menghapus {jml} data dari database.")
+            st.success(f"{jml} data berhasil dihapus permanen dari database.")
             st.rerun()
-    with b4:
-        st.caption(f"Total ditampilkan: **{len(df)} data** | Terpilih: **{len(st.session_state[sel_key])}**")
 
     if df.empty:
         st.info("Tidak ada data yang cocok dengan pencarian/filter.")
         return
 
     for _, row in df.iterrows():
-        rid = row[id_col]
-        c_chk, c_info, c_edit, c_del = st.columns([0.5, 6.5, 1.2, 1.2])
+        rid = int(row[id_col])
+        checked = rid in st.session_state[sel_key]
+        c_chk, c_info, c_edt, c_del = st.columns([0.5, 6.0, 1.0, 1.0])
         with c_chk:
-            checked = st.checkbox("", value=(rid in st.session_state[sel_key]), key=f"{prefix}_chk_{rid}", label_visibility="collapsed")
-            if checked:
-                st.session_state[sel_key].add(rid)
-            else:
-                st.session_state[sel_key].discard(rid)
+            new_chk = st.checkbox("", value=checked, key=f"{prefix}_chk_{rid}")
+            if new_chk != checked:
+                if new_chk:
+                    st.session_state[sel_key].add(rid)
+                else:
+                    st.session_state[sel_key].discard(rid)
+                st.rerun()
         with c_info:
-            summary = " | ".join([f"**{col}:** {row[col]}" for col in display_cols if col in row])
+            summary = " • ".join([f"**{col}:** {row[col]}" for col in display_cols if col in row])
             st.markdown(summary)
-        with c_edit:
-            if st.button("✏️ Edit", key=f"{prefix}_edit_{rid}", use_container_width=True):
-                st.session_state[f"{prefix}_editing_id"] = rid
+        with c_edt:
+            if on_edit_callback and st.button("✏️ Edit", key=f"{prefix}_btn_edit_{rid}", use_container_width=True):
+                st.session_state[edit_key] = rid
+                st.rerun()
         with c_del:
-            if st.button("🗑️ Hapus", key=f"{prefix}_del_{rid}", use_container_width=True):
+            if st.button("🗑️ Hapus", key=f"{prefix}_btn_del_{rid}", use_container_width=True):
                 conn = get_connection()
                 conn.execute(f"DELETE FROM {table_name} WHERE {id_col} = ?", (rid,))
                 commit_and_close(conn)
                 st.session_state[sel_key].discard(rid)
-                st.success(f"Data ID {rid} dihapus permanen.")
+                if st.session_state[edit_key] == rid:
+                    st.session_state[edit_key] = None
+                st.success(f"Data #{rid} dihapus dari database.")
                 st.rerun()
 
-        if on_edit_callback and st.session_state.get(f"{prefix}_editing_id") == rid:
-            with st.expander(f"📝 Form Edit Data ID #{rid}", expanded=True):
-                on_edit_callback(row)
+        if on_edit_callback and st.session_state[edit_key] == rid:
+            with st.container(border=True):
+                st.caption(f"Mode Edit Data #{rid}")
+                on_edit_callback(row.to_dict())
+                if st.button("✖️ Batal Edit", key=f"{prefix}_cancel_edit_{rid}"):
+                    st.session_state[edit_key] = None
+                    st.rerun()
 
 
 def render_admin_operator_workspace(user_info: dict):
-    """Workspace utama Panel Admin & Operator berisi 5 modul manajemen terintegrasi."""
-    st.markdown(f"### 🛡️ Panel Admin & Operator — Login sebagai **{user_info.get('nama')}** (`{user_info.get('role')}`)")
+    """Ruang kerja utama Admin & Operator dengan 5 tab CRUD terintegrasi SQLite WAL."""
+    st.markdown(f"## 🛡️ Panel Admin & Operator — {user_info.get('nama', 'Admin')}")
+    st.caption("Seluruh perubahan pada 5 modul di bawah ini tersimpan otomatis & permanen ke database SQLite (`sahabat_cpns_2026.db`).")
 
     t1, t2, t3, t4, t5 = st.tabs([
         "👥 Verifikasi & Data Member",
@@ -103,70 +115,89 @@ def render_admin_operator_workspace(user_info: dict):
 
     # 1. VERIFIKASI & DATA MEMBER
     with t1:
-        st.subheader("👥 Verifikasi & Data Member (Terintegrasi Paket Try Out)")
-        conn = get_connection()
-        df_paket_opt = pd.read_sql_query("SELECT kode_paket FROM paket_tryout", conn)
-        paket_list = df_paket_opt["kode_paket"].tolist() if not df_paket_opt.empty else ["PKT-SKD-110"]
-        df_users = pd.read_sql_query("SELECT id, nama, email, role, kode_paket_terpilih, status FROM users ORDER BY id DESC", conn)
-        conn.close()
-
-        q, f_status = render_search_filter_bar("mbr", "Filter Status", ["Terverifikasi", "Menunggu Verifikasi"])
-        if q:
-            df_users = df_users[df_users.apply(lambda r: q in str(r.values).lower(), axis=1)]
-        if f_status != "Semua":
-            df_users = df_users[df_users["status"] == f_status]
-
-        def edit_member(row):
-            with st.form(f"form_edit_mbr_{row['id']}"):
-                e_nama = st.text_input("Nama", value=row["nama"])
-                e_role = st.selectbox("Role / Hak Akses", ["SKD Reguler", "SKD & SKB Gold", "Operator", "Admin"], index=["SKD Reguler", "SKD & SKB Gold", "Operator", "Admin"].index(row["role"]) if row["role"] in ["SKD Reguler", "SKD & SKB Gold", "Operator", "Admin"] else 0)
-                e_pkt = st.selectbox("Paket Try Out", paket_list, index=paket_list.index(row["kode_paket_terpilih"]) if row["kode_paket_terpilih"] in paket_list else 0)
-                e_status = st.selectbox("Status", ["Terverifikasi", "Menunggu Verifikasi"], index=0 if row["status"] == "Terverifikasi" else 1)
-                if st.form_submit_button("💾 Simpan Perubahan", type="primary"):
+        st.subheader("👥 Verifikasi & Data Member")
+        with st.expander("➕ Tambah Member / Admin Manual"):
+            with st.form("form_add_user"):
+                u_nama = st.text_input("Nama Lengkap")
+                u_email = st.text_input("Email")
+                u_pass = st.text_input("Kata Sandi", value="123456")
+                u_role = st.selectbox("Role", DEFAULT_ROLES)
+                u_paket = st.text_input("Kode Paket Terpilih", value="PKT-SKD-110")
+                u_status = st.selectbox("Status", ["Menunggu Verifikasi", "Terverifikasi", "Nonaktif"])
+                if st.form_submit_button("Simpan Pengguna", type="primary") and u_nama and u_email:
                     c = get_connection()
-                    c.execute("UPDATE users SET nama=?, role=?, kode_paket_terpilih=?, status=? WHERE id=?", (e_nama, e_role, e_pkt, e_status, int(row["id"])))
+                    try:
+                        c.execute(
+                            "INSERT INTO users (nama, email, password, role, kode_paket_terpilih, status) VALUES (?, ?, ?, ?, ?, ?)",
+                            (u_nama.strip(), u_email.strip(), u_pass.strip(), u_role, u_paket.strip(), u_status),
+                        )
+                        commit_and_close(c)
+                        st.success("Pengguna berhasil ditambahkan ke database!")
+                        st.rerun()
+                    except Exception as exc:
+                        c.close()
+                        st.error(f"Gagal menambahkan pengguna: {exc}")
+
+        conn = get_connection()
+        df_usr = pd.read_sql_query("SELECT id, nama, email, role, kode_paket_terpilih, status FROM users ORDER BY id DESC", conn)
+        conn.close()
+        q, f_st = render_search_filter_bar("usr", "Filter Status", ["Menunggu Verifikasi", "Terverifikasi", "Nonaktif"])
+        if q:
+            df_usr = df_usr[df_usr.apply(lambda r: q in str(r.values).lower(), axis=1)]
+        if f_st != "Semua":
+            df_usr = df_usr[df_usr["status"] == f_st]
+
+        def edit_user(row):
+            with st.form(f"form_edit_usr_{row['id']}"):
+                eu_nama = st.text_input("Nama Lengkap", value=row["nama"])
+                eu_email = st.text_input("Email", value=row["email"])
+                eu_role = st.selectbox("Role", DEFAULT_ROLES, index=DEFAULT_ROLES.index(row["role"]) if row["role"] in DEFAULT_ROLES else 0)
+                eu_pkt = st.text_input("Kode Paket Terpilih", value=row.get("kode_paket_terpilih", "PKT-SKD-110"))
+                st_opts = ["Menunggu Verifikasi", "Terverifikasi", "Nonaktif"]
+                eu_status = st.selectbox("Status", st_opts, index=st_opts.index(row["status"]) if row["status"] in st_opts else 0)
+                if st.form_submit_button("💾 Simpan Perubahan Member", type="primary"):
+                    c = get_connection()
+                    c.execute(
+                        "UPDATE users SET nama=?, email=?, role=?, kode_paket_terpilih=?, status=? WHERE id=?",
+                        (eu_nama.strip(), eu_email.strip(), eu_role, eu_pkt.strip(), eu_status, int(row["id"])),
+                    )
                     commit_and_close(c)
-                    st.session_state["mbr_editing_id"] = None
-                    st.success("Data member & paket berhasil diperbarui!")
+                    st.session_state["usr_editing_id"] = None
+                    st.success("Data member berhasil diperbarui!")
                     st.rerun()
 
-        render_selectable_grid("mbr", df_users, "id", ["nama", "email", "role", "kode_paket_terpilih", "status"], "users", edit_member)
+        render_selectable_grid("usr", df_usr, "id", ["nama", "email", "role", "kode_paket_terpilih", "status"], "users", edit_user)
 
     # 2. PENGATURAN PAKET TRY OUT
     with t2:
         st.subheader("📦 Pengaturan Paket Try Out")
-        st.caption("Kelola paket untuk **Ruang Try Out Member — SKD 110 Butir** beserta pilihan jenis paket & tingkat kesulitan soalnya.")
         with st.expander("➕ Tambah Paket Try Out Baru"):
-            with st.form("form_add_paket"):
+            with st.form("form_add_pkt"):
                 cp1, cp2 = st.columns(2)
                 with cp1:
-                    p_kode = st.text_input("Kode Paket", placeholder="PKT-SKD-NEW")
-                    p_nama = st.text_input("Nama Paket", placeholder="SKD 110 Butir Premium")
-                    p_skd = st.selectbox("Pilihan Paket", PILIHAN_PAKET_OPTIONS, index=0)
-                    p_tkt = st.selectbox("Tingkat Kesulitan", TINGKAT_SOAL_OPTIONS, index=1)
+                    p_kode = st.text_input("Kode Paket", placeholder="PKT-SKD-BARU")
+                    p_nama = st.text_input("Nama Paket", placeholder="SKD 110 Butir Intensif")
+                    p_skd = st.text_input("Label Ruang SKD", value="Ruang Try Out Member — SKD 110 Butir")
+                    p_tkt = st.selectbox("Tingkat Kesulitan", TINGKAT_SOAL_OPTIONS)
                 with cp2:
-                    p_to = st.number_input("Jumlah Try Out", min_value=1, max_value=100, value=5)
-                    p_jml = st.number_input("Jumlah Soal", min_value=5, max_value=200, value=110)
-                    p_dur = st.number_input("Durasi (Menit)", min_value=5, max_value=180, value=100)
-                    p_hrg = st.number_input("Harga (Rp)", min_value=0, value=49000, step=1000)
-                if st.form_submit_button("Simpan Paket", type="primary"):
-                    if p_kode and p_nama:
-                        c = get_connection()
-                        c.execute(
-                            "INSERT OR REPLACE INTO paket_tryout (kode_paket, nama_paket, paket_skd, jumlah_tryout, jumlah_soal, durasi_menit, tingkat_kesulitan, harga) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                            (p_kode.strip(), p_nama.strip(), p_skd, int(p_to), int(p_jml), int(p_dur), p_tkt, int(p_hrg)),
-                        )
-                        commit_and_close(c)
-                        st.success("Paket tersimpan ke database!")
-                        st.rerun()
+                    p_jml_to = st.number_input("Jumlah Try Out", min_value=1, value=5)
+                    p_jml_soal = st.number_input("Jumlah Soal", min_value=1, value=110)
+                    p_durasi = st.number_input("Durasi (Menit)", min_value=1, value=100)
+                    p_harga = st.number_input("Harga (Rp)", min_value=0, value=49000, step=1000)
+                if st.form_submit_button("Simpan Paket", type="primary") and p_kode and p_nama:
+                    c = get_connection()
+                    c.execute(
+                        "INSERT OR REPLACE INTO paket_tryout (kode_paket, nama_paket, paket_skd, jumlah_tryout, jumlah_soal, durasi_menit, tingkat_kesulitan, harga) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                        (p_kode.strip(), p_nama.strip(), p_skd.strip(), int(p_jml_to), int(p_jml_soal), int(p_durasi), p_tkt, int(p_harga)),
+                    )
+                    commit_and_close(c)
+                    st.success("Paket Try Out tersimpan di database!")
+                    st.rerun()
 
         conn = get_connection()
-        df_pkt = pd.read_sql_query(
-            "SELECT id, kode_paket, nama_paket, paket_skd, jumlah_tryout, jumlah_soal, durasi_menit, tingkat_kesulitan, harga FROM paket_tryout ORDER BY id DESC",
-            conn,
-        )
+        df_pkt = pd.read_sql_query("SELECT id, kode_paket, nama_paket, paket_skd, jumlah_tryout, jumlah_soal, durasi_menit, tingkat_kesulitan, harga FROM paket_tryout ORDER BY id DESC", conn)
         conn.close()
-        q, f_ptkt = render_search_filter_bar("pkt", "Filter Tingkat Kesulitan", TINGKAT_SOAL_OPTIONS)
+        q, f_ptkt = render_search_filter_bar("pkt", "Filter Tingkat", TINGKAT_SOAL_OPTIONS)
         if q:
             df_pkt = df_pkt[df_pkt.apply(lambda r: q in str(r.values).lower(), axis=1)]
         if f_ptkt != "Semua":
@@ -174,45 +205,30 @@ def render_admin_operator_workspace(user_info: dict):
 
         def edit_paket(row):
             with st.form(f"form_edit_pkt_{row['id']}"):
-                ec1, ec2 = st.columns(2)
-                with ec1:
+                ep1, ep2 = st.columns(2)
+                with ep1:
                     e_kode = st.text_input("Kode Paket", value=row["kode_paket"])
                     e_nama = st.text_input("Nama Paket", value=row["nama_paket"])
-                    cur_skd = row.get("paket_skd") or "SKD"
-                    e_skd = st.selectbox(
-                        "Pilihan Paket",
-                        PILIHAN_PAKET_OPTIONS,
-                        index=PILIHAN_PAKET_OPTIONS.index(cur_skd) if cur_skd in PILIHAN_PAKET_OPTIONS else 0,
-                    )
+                    e_skd = st.text_input("Label Ruang SKD", value=row.get("paket_skd", "SKD 110 Butir"))
                     cur_tkt = row.get("tingkat_kesulitan") or "Intermediate"
-                    e_tkt = st.selectbox(
-                        "Tingkat Kesulitan",
-                        TINGKAT_SOAL_OPTIONS,
-                        index=TINGKAT_SOAL_OPTIONS.index(cur_tkt) if cur_tkt in TINGKAT_SOAL_OPTIONS else 1,
-                    )
-                with ec2:
-                    e_to = st.number_input("Jumlah Try Out", min_value=1, max_value=100, value=int(row.get("jumlah_tryout", 1) or 1))
-                    e_jml = st.number_input("Jumlah Soal", min_value=5, max_value=200, value=int(row["jumlah_soal"]))
-                    e_dur = st.number_input("Durasi (Menit)", min_value=5, max_value=180, value=int(row["durasi_menit"]))
-                    e_hrg = st.number_input("Harga (Rp)", min_value=0, value=int(row["harga"]))
-                if st.form_submit_button("💾 Simpan Paket", type="primary"):
+                    e_tkt = st.selectbox("Tingkat Kesulitan", TINGKAT_SOAL_OPTIONS, index=TINGKAT_SOAL_OPTIONS.index(cur_tkt) if cur_tkt in TINGKAT_SOAL_OPTIONS else 0)
+                with ep2:
+                    e_jml_to = st.number_input("Jumlah Try Out", min_value=1, value=int(row.get("jumlah_tryout", 1)))
+                    e_jml_soal = st.number_input("Jumlah Soal", min_value=1, value=int(row.get("jumlah_soal", 110)))
+                    e_durasi = st.number_input("Durasi (Menit)", min_value=1, value=int(row.get("durasi_menit", 100)))
+                    e_harga = st.number_input("Harga (Rp)", min_value=0, value=int(row.get("harga", 0)), step=1000)
+                if st.form_submit_button("💾 Simpan Perubahan Paket", type="primary"):
                     c = get_connection()
                     c.execute(
                         "UPDATE paket_tryout SET kode_paket=?, nama_paket=?, paket_skd=?, jumlah_tryout=?, jumlah_soal=?, durasi_menit=?, tingkat_kesulitan=?, harga=? WHERE id=?",
-                        (e_kode.strip(), e_nama.strip(), e_skd, int(e_to), int(e_jml), int(e_dur), e_tkt, int(e_hrg), int(row["id"])),
+                        (e_kode.strip(), e_nama.strip(), e_skd.strip(), int(e_jml_to), int(e_jml_soal), int(e_durasi), e_tkt, int(e_harga), int(row["id"])),
                     )
                     commit_and_close(c)
                     st.session_state["pkt_editing_id"] = None
+                    st.success("Paket Try Out berhasil diperbarui!")
                     st.rerun()
 
-        render_selectable_grid(
-            "pkt",
-            df_pkt,
-            "id",
-            ["kode_paket", "nama_paket", "paket_skd", "jumlah_tryout", "jumlah_soal", "durasi_menit", "tingkat_kesulitan", "harga"],
-            "paket_tryout",
-            edit_paket,
-        )
+        render_selectable_grid("pkt", df_pkt, "id", ["kode_paket", "nama_paket", "jumlah_soal", "durasi_menit", "tingkat_kesulitan", "harga"], "paket_tryout", edit_paket)
 
     # 3. BANK SOAL & IMPOR EXCEL
     with t3:
@@ -338,7 +354,7 @@ def render_admin_operator_workspace(user_info: dict):
                     od = st.text_input("Opsi D")
                     oe = st.text_input("Opsi E")
                     kunci = st.selectbox("Kunci", ["A", "B", "C", "D", "E"])
-                s_bobot = st.text_input("Bobot_nilai", value="5", help="TWK/TIU: 5 | TKP: A:5,B:4,C:3,D:2,E:1")
+                s_bobot = st.text_input("Bobot_nilai", value="5", help="TWK/TIU/SKB: 5 | TKP: A:5,B:4,C:3,D:2,E:1")
                 s_penjelasan = st.text_area("Penjelasan Jawaban Benar")
                 if st.form_submit_button("Simpan Soal", type="primary") and s_tanya:
                     c = get_connection()
@@ -351,14 +367,83 @@ def render_admin_operator_workspace(user_info: dict):
                     st.rerun()
 
         conn = get_connection()
-        df_soal = pd.read_sql_query("SELECT id, pilihan_paket, kategori, tingkat_kesulitan, pertanyaan, kunci, bobot_nilai, penjelasan FROM bank_soal ORDER BY id DESC", conn)
+        df_soal = pd.read_sql_query("SELECT id, pilihan_paket, kategori, tingkat_kesulitan, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci, bobot_nilai, penjelasan FROM bank_soal ORDER BY id DESC", conn)
         conn.close()
         q, f_tkt = render_search_filter_bar("soal", "Filter Tingkat Kesulitan", TINGKAT_SOAL_OPTIONS)
         if q:
             df_soal = df_soal[df_soal.apply(lambda r: q in str(r.values).lower(), axis=1)]
         if f_tkt != "Semua":
             df_soal = df_soal[df_soal["tingkat_kesulitan"] == f_tkt]
-        render_selectable_grid("soal", df_soal, "id", ["pilihan_paket", "kategori", "tingkat_kesulitan", "pertanyaan", "kunci", "bobot_nilai", "penjelasan"], "bank_soal")
+
+        def edit_soal(row):
+            with st.form(f"form_edit_soal_{row['id']}"):
+                es0, es1, es2 = st.columns(3)
+                with es0:
+                    cur_pkt = row.get("pilihan_paket") or "SKD"
+                    e_pkt = st.selectbox(
+                        "Pilihan Paket",
+                        PILIHAN_PAKET_OPTIONS,
+                        index=PILIHAN_PAKET_OPTIONS.index(cur_pkt) if cur_pkt in PILIHAN_PAKET_OPTIONS else 0,
+                    )
+                with es1:
+                    kat_opts = ["TWK", "TIU", "TKP", "SKB"]
+                    cur_kat = row.get("kategori") or "TWK"
+                    e_kat = st.selectbox(
+                        "Kategori",
+                        kat_opts,
+                        index=kat_opts.index(cur_kat) if cur_kat in kat_opts else 0,
+                    )
+                with es2:
+                    cur_tkt = row.get("tingkat_kesulitan") or "Basic / Standard"
+                    e_tkt = st.selectbox(
+                        "Tingkat Kesulitan",
+                        TINGKAT_SOAL_OPTIONS,
+                        index=TINGKAT_SOAL_OPTIONS.index(cur_tkt) if cur_tkt in TINGKAT_SOAL_OPTIONS else 0,
+                    )
+                e_tanya = st.text_area("Pertanyaan", value=row.get("pertanyaan", ""))
+                eca, ecb = st.columns(2)
+                with eca:
+                    e_oa = st.text_input("Opsi A", value=row.get("opsi_a", ""))
+                    e_ob = st.text_input("Opsi B", value=row.get("opsi_b", ""))
+                    e_oc = st.text_input("Opsi C", value=row.get("opsi_c", ""))
+                with ecb:
+                    e_od = st.text_input("Opsi D", value=row.get("opsi_d", ""))
+                    e_oe = st.text_input("Opsi E", value=row.get("opsi_e", ""))
+                    kunci_opts = ["A", "B", "C", "D", "E"]
+                    cur_kunci = str(row.get("kunci", "A")).strip().upper()
+                    e_kunci = st.selectbox(
+                        "Kunci",
+                        kunci_opts,
+                        index=kunci_opts.index(cur_kunci) if cur_kunci in kunci_opts else 0,
+                    )
+                e_bobot = st.text_input("Bobot_nilai", value=str(row.get("bobot_nilai", "5")))
+                e_penjelasan = st.text_area("Penjelasan Jawaban Benar", value=row.get("penjelasan", ""))
+                if st.form_submit_button("💾 Simpan Perubahan Soal", type="primary"):
+                    c = get_connection()
+                    c.execute(
+                        "UPDATE bank_soal SET pilihan_paket=?, kategori=?, tingkat_kesulitan=?, pertanyaan=?, opsi_a=?, opsi_b=?, opsi_c=?, opsi_d=?, opsi_e=?, kunci=?, bobot_nilai=?, penjelasan=? WHERE id=?",
+                        (
+                            e_pkt,
+                            e_kat,
+                            e_tkt,
+                            e_tanya,
+                            e_oa,
+                            e_ob,
+                            e_oc,
+                            e_od,
+                            e_oe,
+                            e_kunci,
+                            e_bobot.strip() or "5",
+                            e_penjelasan,
+                            int(row["id"]),
+                        ),
+                    )
+                    commit_and_close(c)
+                    st.session_state["soal_editing_id"] = None
+                    st.success("Soal berhasil diperbarui dan tersimpan di database!")
+                    st.rerun()
+
+        render_selectable_grid("soal", df_soal, "id", ["pilihan_paket", "kategori", "tingkat_kesulitan", "pertanyaan", "kunci", "bobot_nilai", "penjelasan"], "bank_soal", edit_soal)
 
     # 4. BERITA & PENGUMUMAN
     with t4:
@@ -383,7 +468,30 @@ def render_admin_operator_workspace(user_info: dict):
             df_brt = df_brt[df_brt.apply(lambda r: q in str(r.values).lower(), axis=1)]
         if f_bkat != "Semua":
             df_brt = df_brt[df_brt["kategori"] == f_bkat]
-        render_selectable_grid("brt", df_brt, "id", ["judul", "kategori"], "berita_pengumuman")
+
+        def edit_berita(row):
+            with st.form(f"form_edit_brt_{row['id']}"):
+                eb_judul = st.text_input("Judul", value=row["judul"])
+                eb_kat_opts = ["Berita", "Pengumuman"]
+                cur_bkat = row.get("kategori") or "Berita"
+                eb_kat = st.selectbox(
+                    "Kategori",
+                    eb_kat_opts,
+                    index=eb_kat_opts.index(cur_bkat) if cur_bkat in eb_kat_opts else 0,
+                )
+                eb_isi = st.text_area("Isi", value=row["isi"])
+                if st.form_submit_button("💾 Simpan Perubahan Berita", type="primary"):
+                    c = get_connection()
+                    c.execute(
+                        "UPDATE berita_pengumuman SET judul=?, kategori=?, isi=? WHERE id=?",
+                        (eb_judul, eb_kat, eb_isi, int(row["id"])),
+                    )
+                    commit_and_close(c)
+                    st.session_state["brt_editing_id"] = None
+                    st.success("Berita/Pengumuman berhasil diperbarui!")
+                    st.rerun()
+
+        render_selectable_grid("brt", df_brt, "id", ["judul", "kategori"], "berita_pengumuman", edit_berita)
 
     # 5. DATA INDUK SISTEM
     with t5:
@@ -406,4 +514,21 @@ def render_admin_operator_workspace(user_info: dict):
         q, _ = render_search_filter_bar("set", "Filter", [])
         if q:
             df_set = df_set[df_set.apply(lambda r: q in str(r.values).lower(), axis=1)]
-        render_selectable_grid("set", df_set, "id", ["kunci_setting", "nilai_setting", "keterangan"], "master_settings")
+
+        def edit_setting(row):
+            with st.form(f"form_edit_set_{row['id']}"):
+                es_k = st.text_input("Kunci Setting", value=row["kunci_setting"])
+                es_v = st.text_input("Nilai Setting", value=row["nilai_setting"])
+                es_ket = st.text_input("Keterangan", value=row.get("keterangan", ""))
+                if st.form_submit_button("💾 Simpan Perubahan Parameter", type="primary"):
+                    c = get_connection()
+                    c.execute(
+                        "UPDATE master_settings SET kunci_setting=?, nilai_setting=?, keterangan=? WHERE id=?",
+                        (es_k.strip(), es_v.strip(), es_ket.strip(), int(row["id"])),
+                    )
+                    commit_and_close(c)
+                    st.session_state["set_editing_id"] = None
+                    st.success("Parameter induk berhasil diperbarui!")
+                    st.rerun()
+
+        render_selectable_grid("set", df_set, "id", ["kunci_setting", "nilai_setting", "keterangan"], "master_settings", edit_setting)
