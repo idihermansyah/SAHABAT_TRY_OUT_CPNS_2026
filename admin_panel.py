@@ -605,9 +605,13 @@ def render_admin_operator_workspace(user_info: dict):
                         if st.button("✅ Verifikasi & Aktifkan", key=f"btn_acc_ord_{o['id']}", type="primary", use_container_width=True):
                             c = get_connection()
                             c.execute("UPDATE pesanan_paket SET status = 'Aktif / Terverifikasi' WHERE id = ?", (int(o["id"]),))
-                            c.execute("UPDATE users SET kode_paket_terpilih = ?, status = 'Terverifikasi' WHERE id = ?", (o["kode_paket"], int(o["user_id"])))
+                            c.execute(
+                                "INSERT OR IGNORE INTO member_paket_aktif (user_id, kode_paket) VALUES (?, ?)",
+                                (int(o["user_id"]), o["kode_paket"]),
+                            )
+                            c.execute("UPDATE users SET status = 'Terverifikasi' WHERE id = ?", (int(o["user_id"]),))
                             commit_and_close(c)
-                            st.success(f"Paket **{o['nama_paket']}** berhasil diaktifkan untuk **{o['nama_member']}**!")
+                            st.success(f"Paket **{o['nama_paket']}** berhasil ditambahkan & diaktifkan untuk **{o['nama_member']}** tanpa menghapus paket sebelumnya!")
                             st.rerun()
                     else:
                         st.caption("✔️ Sudah Aktif")

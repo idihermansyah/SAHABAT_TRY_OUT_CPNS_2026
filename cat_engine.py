@@ -170,7 +170,35 @@ def render_cat_exam_interface(title: str, questions: list, duration_minutes: int
     if done_key not in st.session_state:
         st.session_state[done_key] = False
 
+    started_key = f"{session_prefix}_started"
+    if started_key not in st.session_state:
+        st.session_state[started_key] = False
+
     start_key = f"{session_prefix}_start_ts"
+
+    # --- LAYAR TUNGGU SEBELUM UJIAN DIMULAI (WAKTU BELUM BERJALAN) ---
+    if not st.session_state[started_key] and not st.session_state[done_key]:
+        st.markdown(
+            f"""
+            <div style="background:linear-gradient(135deg, #0A192F 0%, #1E3A8A 100%); color:#FFFFFF; padding:1.6rem 1.8rem; border-radius:14px; border-left:6px solid #F59E0B; margin-bottom:1rem;">
+                <div style="font-size:0.78rem; color:#FCD34D; font-weight:700; letter-spacing:0.06em;">COMPUTER ASSISTED TEST (CAT) BKN</div>
+                <div style="font-size:1.35rem; font-weight:800; margin:0.25rem 0;">{title}</div>
+                <div style="color:#E2E8F0; font-size:0.95rem;">
+                    📋 Jumlah Soal: <b>{len(questions)} Butir</b> &nbsp;•&nbsp; ⏱️ Durasi: <b>{duration_minutes} Menit</b>
+                </div>
+                <div style="color:#CBD5E1; font-size:0.86rem; margin-top:0.5rem;">
+                    ⏳ Waktu ujian <b>belum berjalan</b>. Klik tombol <b>Mulai Ujian</b> di bawah ini untuk membuka soal dan memulai hitung mundur.
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        if st.button("🚀 Mulai Ujian", type="primary", use_container_width=True, key=f"{session_prefix}_btn_start"):
+            st.session_state[started_key] = True
+            st.session_state[start_key] = time.time()
+            st.rerun()
+        return
+
     if start_key not in st.session_state:
         st.session_state[start_key] = time.time()
 
@@ -425,6 +453,7 @@ def render_cat_exam_interface(title: str, questions: list, duration_minutes: int
             st.session_state[ans_key] = {}
             st.session_state[idx_key] = 0
             st.session_state[done_key] = False
+            st.session_state[started_key] = True
             st.session_state.pop(f"{session_prefix}_auto_locked", None)
             st.session_state[start_key] = time.time()
             st.session_state.pop(f"{session_prefix}_analysis", None)

@@ -423,7 +423,27 @@ else:
         )
 
     elif menu == "🎯 Ruang Try Out Member — SKD 110 Butir":
-        kode_pkt = user.get("kode_paket_terpilih", "PKT-SKD-110")
+        default_kode_pkt = user.get("kode_paket_terpilih", "PKT-SKD-110")
+        try:
+            from database import get_user_active_packages
+            daftar_paket_aktif = get_user_active_packages(user.get("id"), default_kode_pkt)
+        except Exception:
+            daftar_paket_aktif = [default_kode_pkt]
+
+        if len(daftar_paket_aktif) > 1:
+            opsi_aktif = {
+                kp: f"{kp} — {get_paket_detail(kp)['nama_paket']} ({get_paket_detail(kp)['tingkat_kesulitan']})"
+                for kp in daftar_paket_aktif
+            }
+            kode_pkt = st.selectbox(
+                "📚 Pilih Paket Aktif yang Ingin Dikerjakan:",
+                options=daftar_paket_aktif,
+                format_func=lambda k: opsi_aktif.get(k, k),
+                key="member_selected_active_paket",
+            )
+        else:
+            kode_pkt = daftar_paket_aktif[0] if daftar_paket_aktif else default_kode_pkt
+
         detail_pkt = get_paket_detail(kode_pkt)
         tingkat_member = detail_pkt.get("tingkat_kesulitan") or (
             "HOTS & FR" if "GOLD" in kode_pkt.upper() or "GOLD" in str(user.get("role", "")).upper() else "Intermediate"

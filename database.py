@@ -191,6 +191,18 @@ def init_db():
         """
     )
 
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS member_paket_aktif (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            kode_paket TEXT NOT NULL,
+            waktu_aktif TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(user_id, kode_paket)
+        )
+        """
+    )
+
     # Seed Data Paket Try Out
     if cur.execute("SELECT COUNT(*) FROM paket_tryout").fetchone()[0] == 0:
         cur.executemany(
@@ -676,3 +688,37 @@ def get_user_orders(user_id: int) -> list:
     ).fetchall()
     conn.close()
     return [dict(r) for r in rows]
+
+
+def activate_package_for_user(user_id: int, kode_paket: str):
+    """Menambahkan paket baru ke daftar paket aktif member TANPA menghapus paket sebelumnya."""
+    if not user_id or not kode_paket:
+        return
+    init_db()
+    conn = get_connection()
+    conn.execute(
+        "INSERT OR IGNORE INTO member_paket_aktif (user_id, kode_paket) VALUES (?, ?)",
+        (int(user_id), kode_paket.strip()),
+    )
+    conn.execute(
+        "UPDATE users SET status = 'Terverifikasi' WHERE id = ?",
+        (int(user_id),),
+    )
+    commit_and_close(conn)
+
+
+def get_user_active_packages(user_id: int, fallback_kode_paket: str = "PKT-SKD-110") -> list:
+    """Mengambil seluruh daftar kode paket aktif milik member (tanpa menghapus paket sebelumnya)."""
+    if not user_id:
+        return [fallback_kode_paket] if fallback_kode_paket else []
+    init_db()
+    conn = get_connection()
+    rows = conn.execute(
+        "SELECT kode_paket FROM member_paket_aktif WHERE user_id = ? ORDER BY id ASC",
+        (int(user_id),),
+    ).fetchall()
+    conn.close()
+    pkgs = [str(r["kode_paket"]) for r in rows if r["kode_paket"]]
+    if fallback_kode_paket and fallback_kode_paket not in pkgs:
+        pkgs.insert(0, fallback_kode_paket)
+    return pkgs
