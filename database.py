@@ -3,6 +3,7 @@
 import os
 import random
 import sqlite3
+import uuid
 
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sahabat_cpns_2026.db")
 
@@ -163,6 +164,19 @@ def init_db():
         """
     )
 
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS active_sessions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            session_token TEXT UNIQUE NOT NULL,
+            device_info TEXT DEFAULT 'Web Browser',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            last_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+    )
+
     # Seed Data Paket Try Out
     if cur.execute("SELECT COUNT(*) FROM paket_tryout").fetchone()[0] == 0:
         cur.executemany(
@@ -269,6 +283,59 @@ def authenticate_user(email: str, password: str):
     ).fetchone()
     conn.close()
     return dict(row) if row else None
+
+
+def register_device_session(user_id: int, max_devices: int = 2, device_info: str = "Web Browser") -> tuple:
+    """Mendaftarkan sesi login perangkat baru & membatasi maksimal 2 perangkat aktif bersamaan."""
+    init_db()
+    conn = get_connection()
+    # Bersihkan sesi yang sudah tidak aktif > 24 jam
+    conn.execute("DELETE FROM active_sessions WHERE last_seen < datetime('now', '-24 hours')")
+    active_count = conn.execute(
+        "SELECT COUNT(*) FROM active_sessions WHERE user_id = ?",
+        (user_id,),
+    ).fetchone()[0]
+    if active_count >= max_devices:
+        conn.close()
+        return False, f"Batas login maksimal {max_devices} perangkat bersamaan telah tercapai. Silakan keluar dari salah satu perangkat lain terlebih dahulu."
+    token = uuid.uuid4().hex
+    conn.execute(
+        "INSERT INTO active_sessions (user_id, session_token, device_info) VALUES (?, ?, ?)",
+        (user_id, token, device_info),
+    )
+    commit_and_close(conn)
+    return True, token
+
+
+def validate_device_session(user_id: int, session_token: str) -> bool:
+    """Memastikan token perangkat masih terdaftar aktif di database dan memperbarui last_seen."""
+    if not session_token:
+        return False
+    init_db()
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT id FROM active_sessions WHERE user_id = ? AND session_token = ?",
+        (user_id, session_token),
+    ).fetchone()
+    if row:
+        conn.execute(
+            "UPDATE active_sessions SET last_seen = CURRENT_TIMESTAMP WHERE id = ?",
+            (row["id"],),
+        )
+        commit_and_close(conn)
+        return True
+    conn.close()
+    return False
+
+
+def remove_device_session(session_token: str):
+    """Menghapus sesi perangkat dari database saat pengguna logout."""
+    if not session_token:
+        return
+    init_db()
+    conn = get_connection()
+    conn.execute("DELETE FROM active_sessions WHERE session_token = ?", (session_token,))
+    commit_and_close(conn)
 
 
 def save_exam_result(user_id, kode_paket: str, skor_total: int):

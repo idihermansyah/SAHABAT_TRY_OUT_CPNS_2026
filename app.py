@@ -23,6 +23,15 @@ except ImportError:
     def get_used_question_ids(user_id, kode_paket: str) -> list:
         """Fallback aman jika database.py versi lama belum memiliki get_used_question_ids."""
         return []
+try:
+    from database import register_device_session, validate_device_session, remove_device_session
+except ImportError:
+    def register_device_session(user_id: int, max_devices: int = 2, device_info: str = "Web Browser") -> tuple:
+        return True, "local-fallback-token"
+    def validate_device_session(user_id: int, session_token: str) -> bool:
+        return True
+    def remove_device_session(session_token: str):
+        pass
 from ui_theme import inject_premium_css, render_hero
 from cat_engine import render_cat_exam_interface
 from admin_panel import render_admin_operator_workspace
@@ -95,9 +104,14 @@ if st.session_state["user_info"] is None and is_admin_portal:
             if st.form_submit_button("Masuk ke Panel Admin", type="primary", use_container_width=True):
                 user = authenticate_user(a_email, a_pass)
                 if user and user.get("role") in ("Admin", "Operator"):
-                    st.session_state["user_info"] = user
-                    st.success(f"Selamat datang, {user['nama']}!")
-                    st.rerun()
+                    ok_dev, dev_res = register_device_session(user["id"], max_devices=2, device_info="Admin Portal")
+                    if not ok_dev:
+                        st.error(dev_res)
+                    else:
+                        st.session_state["user_info"] = user
+                        st.session_state["session_token"] = dev_res
+                        st.success(f"Selamat datang, {user['nama']}!")
+                        st.rerun()
                 elif user:
                     st.error("Akun ini bukan Admin/Operator. Silakan login melalui halaman utama member.")
                 else:
@@ -187,9 +201,14 @@ elif st.session_state["user_info"] is None:
                                     use_container_width=True,
                                 )
                             else:
-                                st.session_state["user_info"] = user
-                                st.success(f"Selamat datang, {user['nama']}!")
-                                st.rerun()
+                                ok_dev, dev_res = register_device_session(user["id"], max_devices=2, device_info="Member Browser")
+                                if not ok_dev:
+                                    st.error(dev_res)
+                                else:
+                                    st.session_state["user_info"] = user
+                                    st.session_state["session_token"] = dev_res
+                                    st.success(f"Selamat datang, {user['nama']}!")
+                                    st.rerun()
                         else:
                             st.error("Email atau kata sandi tidak ditemukan di database.")
 
@@ -331,6 +350,11 @@ elif st.session_state["user_info"] is None:
 # ==============================================================================
 else:
     user = st.session_state["user_info"]
+    if not validate_device_session(user.get("id"), st.session_state.get("session_token", "")):
+        st.session_state["user_info"] = None
+        st.session_state.pop("session_token", None)
+        st.warning("Sesi perangkat Anda telah berakhir. Silakan login kembali.")
+        st.rerun()
     st.sidebar.markdown(f"### 👤 {user.get('nama')}")
     st.sidebar.caption(f"Role: **{user.get('role')}** | Status: **{user.get('status')}**")
 
@@ -347,7 +371,9 @@ else:
 
     menu = st.sidebar.radio("Navigasi Utama", nav_items)
     if st.sidebar.button("🚪 Keluar / Ganti Akun", use_container_width=True):
+        remove_device_session(st.session_state.get("session_token", ""))
         st.session_state["user_info"] = None
+        st.session_state.pop("session_token", None)
         st.rerun()
 
     if menu == "⚡ Simulasi Kilat CAT SKD (10 Soal • 10 Menit)":
