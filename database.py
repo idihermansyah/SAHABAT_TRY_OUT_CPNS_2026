@@ -151,6 +151,18 @@ def init_db():
         """
     )
 
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS riwayat_soal_user (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER,
+            kode_paket TEXT,
+            soal_id INTEGER,
+            waktu_digunakan TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+    )
+
     # Seed Data Paket Try Out
     if cur.execute("SELECT COUNT(*) FROM paket_tryout").fetchone()[0] == 0:
         cur.executemany(
@@ -270,6 +282,38 @@ def save_exam_result(user_id, kode_paket: str, skor_total: int):
     commit_and_close(conn)
 
 
+def record_used_questions(user_id, kode_paket: str, soal_ids: list):
+    """Menyimpan daftar ID soal yang telah dikerjakan agar sesi Try Out berikutnya menyajikan soal berbeda."""
+    valid_ids = [int(sid) for sid in (soal_ids or []) if isinstance(sid, int) and sid > 0]
+    if not valid_ids:
+        return
+    init_db()
+    conn = get_connection()
+    conn.executemany(
+        "INSERT INTO riwayat_soal_user (user_id, kode_paket, soal_id) VALUES (?, ?, ?)",
+        [(user_id, str(kode_paket), sid) for sid in valid_ids],
+    )
+    commit_and_close(conn)
+
+
+def get_used_question_ids(user_id, kode_paket: str) -> list:
+    """Mengambil seluruh ID soal yang pernah dikerjakan oleh member pada paket terkait."""
+    init_db()
+    conn = get_connection()
+    if user_id is None:
+        rows = conn.execute(
+            "SELECT DISTINCT soal_id FROM riwayat_soal_user WHERE user_id IS NULL AND kode_paket = ?",
+            (str(kode_paket),),
+        ).fetchall()
+    else:
+        rows = conn.execute(
+            "SELECT DISTINCT soal_id FROM riwayat_soal_user WHERE user_id = ? AND kode_paket = ?",
+            (user_id, str(kode_paket)),
+        ).fetchall()
+    conn.close()
+    return [int(r["soal_id"]) for r in rows]
+
+
 def update_user_profile(email_lama: str, nama_baru: str, password_baru: str = ""):
     """Memperbarui profil member/admin langsung ke database SQLite."""
     init_db()
@@ -353,12 +397,12 @@ def get_paket_detail(kode_paket: str) -> dict:
 
 
 def fetch_exam_questions(target_count: int = 110, exclude_ids: list = None, tingkat: str = None) -> list:
-    """Menarik soal secara acak (random) dari bank_soal, memprioritaskan tingkat kesulitan & soal baru."""
+    """Menarik soal secara acak (random) dari bank_soal sesuai tingkat kesulitan paket member & memprioritaskan soal baru."""
     init_db()
     conn = get_connection()
     if tingkat:
         rows = conn.execute(
-            "SELECT id, pilihan_paket, kategori, tingkat_kesulitan, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci, bobot_nilai, penjelasan FROM bank_soal WHERE tingkat_kesulitan = ? ORDER BY RANDOM()",
+            "SELECT id, pilihan_paket, kategori, tingkat_kesulitan, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci, bobot_nilai, penjelasan FROM bank_soal WHERE LOWER(TRIM(tingkat_kesulitan)) = LOWER(TRIM(?)) ORDER BY RANDOM()",
             (tingkat,),
         ).fetchall()
     else:

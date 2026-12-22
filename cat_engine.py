@@ -318,6 +318,12 @@ def render_cat_exam_interface(title: str, questions: list, duration_minutes: int
             user = st.session_state.get("user_info")
             uid = user.get("id") if isinstance(user, dict) else None
             save_exam_result(uid, session_prefix, analysis["skor_total"])
+            current_ids = [q["id"] for q in questions if isinstance(q.get("id"), int) and q["id"] > 0]
+            try:
+                from database import record_used_questions
+                record_used_questions(uid, session_prefix, current_ids)
+            except Exception:
+                pass
             st.session_state[done_key] = True
             st.session_state[f"{session_prefix}_analysis"] = analysis
             st.rerun()

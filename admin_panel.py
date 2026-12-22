@@ -171,13 +171,20 @@ def render_admin_operator_workspace(user_info: dict):
     # 2. PENGATURAN PAKET TRY OUT
     with t2:
         st.subheader("📦 Pengaturan Paket Try Out")
+        label_ruang_opts = [
+            "SKD",
+            "SKB",
+            "PPPK GURU",
+            "PPPK TEKNIS",
+            "SEKOLAH KEDINASAN",
+        ]
         with st.expander("➕ Tambah Paket Try Out Baru"):
             with st.form("form_add_pkt"):
                 cp1, cp2 = st.columns(2)
                 with cp1:
                     p_kode = st.text_input("Kode Paket", placeholder="PKT-SKD-BARU")
                     p_nama = st.text_input("Nama Paket", placeholder="SKD 110 Butir Intensif")
-                    p_skd = st.text_input("Label Ruang SKD", value="Ruang Try Out Member — SKD 110 Butir")
+                    p_skd = st.selectbox("Label Ruang", label_ruang_opts)
                     p_tkt = st.selectbox("Tingkat Kesulitan", TINGKAT_SOAL_OPTIONS)
                 with cp2:
                     p_jml_to = st.number_input("Jumlah Try Out", min_value=1, value=5)
@@ -209,7 +216,12 @@ def render_admin_operator_workspace(user_info: dict):
                 with ep1:
                     e_kode = st.text_input("Kode Paket", value=row["kode_paket"])
                     e_nama = st.text_input("Nama Paket", value=row["nama_paket"])
-                    e_skd = st.text_input("Label Ruang SKD", value=row.get("paket_skd", "SKD 110 Butir"))
+                    cur_ruang = str(row.get("paket_skd") or "SKD").strip().upper()
+                    e_skd = st.selectbox(
+                        "Label Ruang",
+                        label_ruang_opts,
+                        index=label_ruang_opts.index(cur_ruang) if cur_ruang in label_ruang_opts else 0,
+                    )
                     cur_tkt = row.get("tingkat_kesulitan") or "Intermediate"
                     e_tkt = st.selectbox("Tingkat Kesulitan", TINGKAT_SOAL_OPTIONS, index=TINGKAT_SOAL_OPTIONS.index(cur_tkt) if cur_tkt in TINGKAT_SOAL_OPTIONS else 0)
                 with ep2:
@@ -228,14 +240,13 @@ def render_admin_operator_workspace(user_info: dict):
                     st.success("Paket Try Out berhasil diperbarui!")
                     st.rerun()
 
-        render_selectable_grid("pkt", df_pkt, "id", ["kode_paket", "nama_paket", "jumlah_soal", "durasi_menit", "tingkat_kesulitan", "harga"], "paket_tryout", edit_paket)
+        render_selectable_grid("pkt", df_pkt, "id", ["kode_paket", "nama_paket", "paket_skd", "jumlah_soal", "durasi_menit", "tingkat_kesulitan", "harga"], "paket_tryout", edit_paket)
 
     # 3. BANK SOAL & IMPOR EXCEL
     with t3:
         st.subheader("📚 Bank Soal & Impor Excel")
         with st.expander("📤 Impor Soal dari Excel (.xlsx) / CSV"):
-            st.caption("Kolom wajib: `Pilihan Paket`, `kategori`, `tingkat_kesulitan`, `pertanyaan`, `opsi_a`, `opsi_b`, `opsi_c`, `opsi_d`, `opsi_e`, `kunci`, `Bobot_nilai`, `penjelasan`")
-
+            st.caption("Urutan kolom wajib: `Pilihan Paket`, `kategori`, `tingkat_kesulitan`, `pertanyaan`, `opsi_a`–`opsi_e`, `kunci`, `Bobot_nilai`, `penjelasan`.")
             df_template = pd.DataFrame([
                 {
                     "Pilihan Paket": "SKD",

@@ -16,6 +16,7 @@ from database import (
     verify_and_change_password,
     get_paket_detail,
     fetch_exam_questions,
+    get_used_question_ids,
 )
 from ui_theme import inject_premium_css, render_hero
 from cat_engine import render_cat_exam_interface
@@ -72,7 +73,7 @@ if st.session_state["user_info"] is None and not is_admin_portal:
 render_hero(
     f"{APP_TITLE} — Portal Admin" if is_admin_portal else APP_TITLE,
     "Akses Khusus Administrator & Operator Sistem" if is_admin_portal else APP_SUBTITLE,
-    badge="PORTAL ADMIN KHUSUS" if is_admin_portal else "MULTI-ROLE UI ",
+    badge="PORTAL ADMIN KHUSUS" if is_admin_portal else "MULTI-ROLE UI • TERINTEGRASI DATABASE",
 )
 
 # ==============================================================================
@@ -256,7 +257,7 @@ elif st.session_state["user_info"] is None:
     ])
 
     with dash_tab_paket:
-        st.subheader("📦 Pilihan Paket Try Out Resmi ")
+        st.subheader("📦 Pilihan Paket Try Out Resmi (Tersinkronisasi Database)")
         conn = get_connection()
         df_pkt_pub = pd.read_sql_query(
             "SELECT kode_paket, nama_paket, paket_skd, jumlah_tryout, jumlah_soal, durasi_menit, tingkat_kesulitan, harga FROM paket_tryout",
@@ -372,9 +373,12 @@ else:
         )
         q_key_pkt = f"{kode_pkt}_active_questions"
         if q_key_pkt not in st.session_state:
+            db_used_ids = get_used_question_ids(user.get("id"), kode_pkt)
+            sess_used_ids = st.session_state.get(f"{kode_pkt}_used_ids", [])
+            combined_exclude = list(set(db_used_ids).union(set(sess_used_ids)))
             st.session_state[q_key_pkt] = fetch_exam_questions(
                 target_count=int(detail_pkt["jumlah_soal"]),
-                exclude_ids=st.session_state.get(f"{kode_pkt}_used_ids", []),
+                exclude_ids=combined_exclude,
                 tingkat=tingkat_member,
             )
         render_cat_exam_interface(
