@@ -481,3 +481,140 @@ def ensure_db_persisted_stats() -> dict:
     stats = {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in tables}
     conn.close()
     return stats
+
+
+def register_member(nama: str, email: str, password: str, kode_paket: str = "PKT-SKD-110") -> tuple:
+    """Mendaftarkan member baru ke database dengan status Menunggu Verifikasi."""
+    init_db()
+    if not nama.strip() or not email.strip() or not password.strip():
+        return False, "Nama, email, dan kata sandi wajib diisi."
+    conn = get_connection()
+    try:
+        conn.execute(
+            "INSERT INTO users (nama, email, password, role, kode_paket_terpilih, status) VALUES (?, ?, ?, 'SKD Reguler', ?, 'Menunggu Verifikasi')",
+            (nama.strip(), email.strip(), password.strip(), kode_paket.strip()),
+        )
+        commit_and_close(conn)
+        return True, "Pendaftaran berhasil disimpan! Silakan lanjutkan verifikasi via WhatsApp."
+    except sqlite3.IntegrityError:
+        conn.close()
+        return False, "Email tersebut sudah terdaftar. Silakan gunakan email lain atau login."
+    except Exception as exc:
+        conn.close()
+        return False, f"Gagal mendaftar: {exc}"
+
+
+def authenticate_user(email: str, password: str):
+    """Memverifikasi email dan password pengguna di database SQLite."""
+    init_db()
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT id, nama, email, role, kode_paket_terpilih, status FROM users WHERE LOWER(email) = LOWER(?) AND password = ?",
+        (email.strip(), password.strip()),
+    ).fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+
+def update_user_profile(email: str, nama_baru: str, password_baru: str = ""):
+    """Memperbarui nama dan opsional password pengguna di database."""
+    init_db()
+    conn = get_connection()
+    if password_baru and password_baru.strip():
+        conn.execute(
+            "UPDATE users SET nama = ?, password = ? WHERE LOWER(email) = LOWER(?)",
+            (nama_baru.strip(), password_baru.strip(), email.strip()),
+        )
+    else:
+        conn.execute(
+            "UPDATE users SET nama = ? WHERE LOWER(email) = LOWER(?)",
+            (nama_baru.strip(), email.strip()),
+        )
+    commit_and_close(conn)
+
+
+def save_exam_result(user_id, kode_paket: str, skor_total: int):
+    """Menyimpan hasil skor akhir ujian CAT ke tabel riwayat_ujian."""
+    init_db()
+    conn = get_connection()
+    conn.execute(
+        "INSERT INTO riwayat_ujian (user_id, kode_paket, skor_total) VALUES (?, ?, ?)",
+        (user_id, kode_paket, int(skor_total)),
+    )
+    commit_and_close(conn)
+
+
+def get_used_question_ids(user_id, kode_paket: str) -> list:
+    """Mengambil daftar ID soal yang pernah dikerjakan oleh member agar sesi berikutnya selalu berbeda."""
+    if not user_id:
+        return []
+    init_db()
+    conn = get_connection()
+    rows = conn.execute(
+        "SELECT DISTINCT soal_id FROM riwayat_soal_user WHERE user_id = ? AND kode_paket = ?",
+        (user_id, kode_paket),
+    ).fetchall()
+    conn.close()
+    return [int(r["soal_id"]) for r in rows if r["soal_id"] is not None]
+
+
+def record_used_questions(user_id, kode_paket: str, soal_ids: list):
+    """Menyimpan daftar ID soal yang sudah tampil pada sesi ujian member."""
+    if not user_id or not soal_ids:
+        return
+    init_db()
+    conn = get_connection()
+    conn.executemany(
+        "INSERT INTO riwayat_soal_user (user_id, kode_paket, soal_id) VALUES (?, ?, ?)",
+        [(user_id, kode_paket, int(sid)) for sid in soal_ids if int(sid) > 0],
+    )
+    commit_and_close(conn)
+
+
+def register_device_session(user_id: int, max_devices: int = 2, device_info: str = "Web Browser") -> tuple:
+    """Membatasi 1 akun maksimal login pada 2 perangkat aktif secara bersamaan."""
+    init_db()
+    conn = get_connection()
+    conn.execute("DELETE FROM active_sessions WHERE last_seen < datetime('now', '-1 day')")
+    active_count = conn.execute(
+        "SELECT COUNT(*) FROM active_sessions WHERE user_id = ?",
+        (user_id,),
+    ).fetchone()[0]
+    if active_count >= max_devices:
+        conn.close()
+        return False, f"Batas login tercapai! Akun ini sudah aktif di {max_devices} perangkat bersamaan. Silakan keluar dari salah satu perangkat terlebih dahulu."
+    token = str(uuid.uuid4())
+    conn.execute(
+        "INSERT INTO active_sessions (user_id, session_token, device_info) VALUES (?, ?, ?)",
+        (user_id, token, device_info),
+    )
+    commit_and_close(conn)
+    return True, token
+
+
+def validate_device_session(user_id: int, session_token: str) -> bool:
+    """Memastikan token sesi perangkat masih valid di database."""
+    if not user_id or not session_token:
+        return False
+    init_db()
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT id FROM active_sessions WHERE user_id = ? AND session_token = ?",
+        (user_id, session_token),
+    ).fetchone()
+    if row:
+        conn.execute("UPDATE active_sessions SET last_seen = CURRENT_TIMESTAMP WHERE id = ?", (row["id"],))
+        commit_and_close(conn)
+        return True
+    conn.close()
+    return False
+
+
+def remove_device_session(session_token: str):
+    """Menghapus sesi perangkat dari database saat pengguna logout."""
+    if not session_token:
+        return
+    init_db()
+    conn = get_connection()
+    conn.execute("DELETE FROM active_sessions WHERE session_token = ?", (session_token,))
+    commit_and_close(conn)
