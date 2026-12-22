@@ -391,6 +391,7 @@ else:
     nav_items = [
         "⚡ Simulasi Kilat CAT SKD (10 Soal • 10 Menit)",
         "🎯 Ruang Try Out Member — SKD 110 Butir",
+        "🛒 Beli / Upgrade Paket Baru",
         "👤 Edit Profil & Ubah Password",
     ]
     if user.get("role") in ("Admin", "Operator"):
@@ -427,27 +428,53 @@ else:
         tingkat_member = detail_pkt.get("tingkat_kesulitan") or (
             "HOTS & FR" if "GOLD" in kode_pkt.upper() or "GOLD" in str(user.get("role", "")).upper() else "Intermediate"
         )
+        try:
+            from database import count_user_completed_tryouts
+            kuota_selesai = count_user_completed_tryouts(user.get("id"), kode_pkt)
+        except Exception:
+            kuota_selesai = 0
+        kuota_maks = int(detail_pkt.get("jumlah_tryout", 1))
+        sisa_kuota = max(0, kuota_maks - kuota_selesai)
+
         st.info(
             f"📦 Paket Aktif Anda: **{detail_pkt['nama_paket']}** (`{detail_pkt['kode_paket']}` • **{detail_pkt.get('paket_skd', 'Ruang Try Out Member — SKD 110 Butir')}**) — "
-            f"Tingkat Soal: **{tingkat_member}** | **{detail_pkt.get('jumlah_tryout', 1)}x Try Out** | "
+            f"Tingkat Soal: **{tingkat_member}** | Kuota Try Out: **{kuota_selesai}/{kuota_maks} selesai (Sisa: {sisa_kuota}x)** | "
             f"**{detail_pkt['jumlah_soal']} Butir** | **{detail_pkt['durasi_menit']} Menit**"
         )
         q_key_pkt = f"{kode_pkt}_active_questions"
-        if q_key_pkt not in st.session_state:
-            db_used_ids = get_used_question_ids(user.get("id"), kode_pkt)
-            sess_used_ids = st.session_state.get(f"{kode_pkt}_used_ids", [])
-            combined_exclude = list(set(db_used_ids).union(set(sess_used_ids)))
-            st.session_state[q_key_pkt] = fetch_exam_questions(
-                target_count=int(detail_pkt["jumlah_soal"]),
-                exclude_ids=combined_exclude,
-                tingkat=tingkat_member,
+        done_key_pkt = f"{kode_pkt}_done"
+        if kuota_selesai >= kuota_maks and not st.session_state.get(done_key_pkt):
+            st.error(
+                f"🔒 **Ruang Try Out Terkunci!** Kuota Try Out paket **{detail_pkt['nama_paket']}** Anda sudah terpenuhi "
+                f"(**{kuota_selesai}/{kuota_maks}**). Silakan hubungi Admin untuk perpanjangan atau upgrade paket."
             )
-        render_cat_exam_interface(
-            f"Ruang Try Out Member — {detail_pkt['nama_paket']} ({tingkat_member})",
-            st.session_state[q_key_pkt],
-            duration_minutes=int(detail_pkt["durasi_menit"]),
-            session_prefix=kode_pkt,
-        )
+            pay_db_lock = get_payment_verification_info()
+            pesan_wa_lock = urllib.parse.quote(
+                f"Halo Admin Sahabat Try Out CPNS, kuota Try Out saya sudah habis ({kuota_selesai}/{kuota_maks}). Mohon info perpanjangan/upgrade paket:\n"
+                f"Nama: {user.get('nama')}\nEmail: {user.get('email')}\nPaket: {kode_pkt}"
+            )
+            st.link_button(
+                f"📲 Hubungi Admin Via WhatsApp ({pay_db_lock['wa_display']})",
+                f"https://wa.me/{pay_db_lock['wa_number']}?text={pesan_wa_lock}",
+                type="primary",
+                use_container_width=True,
+            )
+        else:
+            if q_key_pkt not in st.session_state:
+                db_used_ids = get_used_question_ids(user.get("id"), kode_pkt)
+                sess_used_ids = st.session_state.get(f"{kode_pkt}_used_ids", [])
+                combined_exclude = list(set(db_used_ids).union(set(sess_used_ids)))
+                st.session_state[q_key_pkt] = fetch_exam_questions(
+                    target_count=int(detail_pkt["jumlah_soal"]),
+                    exclude_ids=combined_exclude,
+                    tingkat=tingkat_member,
+                )
+            render_cat_exam_interface(
+                f"Ruang Try Out Member — {detail_pkt['nama_paket']} ({tingkat_member})",
+                st.session_state[q_key_pkt],
+                duration_minutes=int(detail_pkt["durasi_menit"]),
+                session_prefix=kode_pkt,
+            )
         with st.expander("📊 Riwayat Skor Ujian Saya (Tersimpan di Database)"):
             conn = get_connection()
             df_riw = pd.read_sql_query(
@@ -460,6 +487,75 @@ else:
                 st.caption("Belum ada riwayat ujian tersimpan untuk akun ini.")
             else:
                 st.dataframe(df_riw, use_container_width=True, hide_index=True)
+
+    elif menu == "🛒 Beli / Upgrade Paket Baru":
+        st.subheader("🛒 Pembelian / Upgrade Paket Try Out Baru")
+        pay_db = get_payment_verification_info()
+        try:
+            from database import get_active_payment_channels, create_package_order, get_user_orders
+            channels = get_active_payment_channels()
+        except ImportError:
+            channels = []
+            def create_package_order(uid, kp, np, h): return False, "Modul database perlu diperbarui."
+            def get_user_orders(uid): return []
+        if channels:
+            rek_lines = " • ".join([f"**{ch['label_saluran']} {ch['nomor_rekening']} {ch['atas_nama']}**" for ch in channels])
+        else:
+            rek_lines = f"**{pay_db['rek_bri']}** • **{pay_db['rek_bsi']}**"
+
+        st.info(
+            f"📌 **Paket baru akan aktif otomatis setelah Anda melakukan pembayaran dan diverifikasi oleh Admin.**\n\n"
+            f"💳 **Kontribusi Pengembangan Sistem Via:**\n\n- {rek_lines}\n\n"
+            f"📲 **Wajib Verifikasi Via WhatsApp:** `{pay_db['wa_display']}`"
+        )
+
+        conn_p = get_connection()
+        df_pkt_beli = pd.read_sql_query(
+            "SELECT kode_paket, nama_paket, paket_skd, jumlah_tryout, jumlah_soal, durasi_menit, tingkat_kesulitan, harga FROM paket_tryout ORDER BY harga ASC",
+            conn_p,
+        )
+        conn_p.close()
+
+        if df_pkt_beli.empty:
+            st.warning("Belum ada paket tersedia saat ini.")
+        else:
+            opsi_beli = [
+                f"{r['kode_paket']} — {r['nama_paket']} ({r['jumlah_tryout']}x TO • {r['tingkat_kesulitan']}) — Rp {int(r['harga']):,}"
+                for _, r in df_pkt_beli.iterrows()
+            ]
+            with st.form("form_beli_paket_member"):
+                pilih_beli = st.selectbox("Pilih Paket Try Out Baru", opsi_beli)
+                if st.form_submit_button("🛒 Ajukan Pembelian Paket Baru", type="primary", use_container_width=True):
+                    kode_sel = pilih_beli.split(" — ")[0]
+                    row_sel = df_pkt_beli[df_pkt_beli["kode_paket"] == kode_sel].iloc[0]
+                    ok_ord, msg_ord = create_package_order(
+                        user.get("id"),
+                        str(row_sel["kode_paket"]),
+                        str(row_sel["nama_paket"]),
+                        int(row_sel["harga"]),
+                    )
+                    if ok_ord:
+                        st.success(msg_ord)
+                        pesan_wa_ord = urllib.parse.quote(
+                            f"Halo Admin Sahabat Try Out CPNS, saya mengajukan pembelian/upgrade paket baru:\n"
+                            f"Nama: {user.get('nama')}\nEmail: {user.get('email')}\n"
+                            f"Paket: {row_sel['nama_paket']} ({row_sel['kode_paket']})\nHarga: Rp {int(row_sel['harga']):,}"
+                        )
+                        st.link_button(
+                            f"📲 Konfirmasi Pembayaran Via WhatsApp ({pay_db['wa_display']})",
+                            f"https://wa.me/{pay_db['wa_number']}?text={pesan_wa_ord}",
+                            type="primary",
+                            use_container_width=True,
+                        )
+                    else:
+                        st.error(msg_ord)
+
+        st.markdown("##### 📋 Riwayat Pembelian Paket Saya")
+        orders = get_user_orders(user.get("id"))
+        if not orders:
+            st.caption("Belum ada riwayat pembelian paket baru.")
+        else:
+            st.dataframe(pd.DataFrame(orders), use_container_width=True, hide_index=True)
 
     elif menu == "👤 Edit Profil & Ubah Password":
         st.subheader("👤 Edit Profil & Ubah Password")

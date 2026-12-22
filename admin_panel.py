@@ -576,6 +576,48 @@ def render_admin_operator_workspace(user_info: dict):
                         st.rerun()
             render_selectable_grid("pv", df_pv, "id", ["label_saluran", "nomor_rekening", "atas_nama", "status"], "pembayaran_verifikasi", edit_pv)
 
+        st.markdown("---")
+        st.markdown("##### 🛒 Verifikasi Pembelian / Upgrade Paket Member")
+        conn_ord = get_connection()
+        df_ord = pd.read_sql_query(
+            """
+            SELECT p.id, p.user_id, u.nama AS nama_member, u.email, p.kode_paket, p.nama_paket, p.harga, p.status, p.waktu_pesan
+            FROM pesanan_paket p
+            LEFT JOIN users u ON u.id = p.user_id
+            ORDER BY p.id DESC
+            """,
+            conn_ord,
+        )
+        conn_ord.close()
+        if df_ord.empty:
+            st.info("Belum ada pengajuan pembelian paket baru dari member.")
+        else:
+            for _, o in df_ord.iterrows():
+                co1, co2, co3 = st.columns([4.5, 1.5, 1.2])
+                with co1:
+                    st.markdown(
+                        f"**#{o['id']}** • **{o['nama_member']}** (`{o['email']}`) — "
+                        f"Paket: **{o['nama_paket']}** (`{o['kode_paket']}`) • Rp {int(o['harga']):,} • "
+                        f"Status: **{o['status']}**"
+                    )
+                with co2:
+                    if o["status"] != "Aktif / Terverifikasi":
+                        if st.button("✅ Verifikasi & Aktifkan", key=f"btn_acc_ord_{o['id']}", type="primary", use_container_width=True):
+                            c = get_connection()
+                            c.execute("UPDATE pesanan_paket SET status = 'Aktif / Terverifikasi' WHERE id = ?", (int(o["id"]),))
+                            c.execute("UPDATE users SET kode_paket_terpilih = ?, status = 'Terverifikasi' WHERE id = ?", (o["kode_paket"], int(o["user_id"])))
+                            commit_and_close(c)
+                            st.success(f"Paket **{o['nama_paket']}** berhasil diaktifkan untuk **{o['nama_member']}**!")
+                            st.rerun()
+                    else:
+                        st.caption("✔️ Sudah Aktif")
+                with co3:
+                    if st.button("🗑️ Hapus", key=f"btn_del_ord_{o['id']}", use_container_width=True):
+                        c = get_connection()
+                        c.execute("DELETE FROM pesanan_paket WHERE id = ?", (int(o["id"]),))
+                        commit_and_close(c)
+                        st.rerun()
+
     # 6. DATA INDUK SISTEM
     with t6:
         st.subheader("⚙️ Data Induk Sistem")

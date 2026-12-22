@@ -401,7 +401,22 @@ def render_cat_exam_interface(title: str, questions: list, duration_minutes: int
                 st.info(f"💡 **Penjelasan:** {item.get('penjelasan') or 'Pembahasan belum ditambahkan.'}")
 
         st.markdown("---")
-        if st.button("🔄 Mulai Try Out Baru", type="primary", use_container_width=True, key=f"{session_prefix}_restart"):
+        quota_exhausted = False
+        user_ctx = st.session_state.get("user_info")
+        if isinstance(user_ctx, dict) and session_prefix not in ("kilat_publik", "kilat_member"):
+            try:
+                from database import count_user_completed_tryouts, get_paket_detail
+                pkt_info = get_paket_detail(session_prefix)
+                kuota_max = int(pkt_info.get("jumlah_tryout", 1))
+                sudah_dipakai = count_user_completed_tryouts(user_ctx.get("id"), session_prefix)
+                if sudah_dipakai >= kuota_max:
+                    quota_exhausted = True
+            except Exception:
+                pass
+
+        if quota_exhausted:
+            st.error("🔒 **Kuota Try Out Anda telah habis.** Anda tidak dapat memulai Try Out baru pada paket ini. Silakan hubungi Admin untuk perpanjangan atau upgrade paket.")
+        elif st.button("🔄 Mulai Try Out Baru", type="primary", use_container_width=True, key=f"{session_prefix}_restart"):
             prev_ids_key = f"{session_prefix}_used_ids"
             existing_ids = set(st.session_state.get(prev_ids_key, []))
             current_ids = {q["id"] for q in questions if isinstance(q.get("id"), int) and q["id"] > 0}

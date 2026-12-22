@@ -177,6 +177,20 @@ def init_db():
         """
     )
 
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS pesanan_paket (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            kode_paket TEXT NOT NULL,
+            nama_paket TEXT NOT NULL,
+            harga INTEGER DEFAULT 0,
+            status TEXT DEFAULT 'Menunggu Verifikasi',
+            waktu_pesan TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+    )
+
     # Seed Data Paket Try Out
     if cur.execute("SELECT COUNT(*) FROM paket_tryout").fetchone()[0] == 0:
         cur.executemany(
@@ -544,6 +558,20 @@ def save_exam_result(user_id, kode_paket: str, skor_total: int):
     commit_and_close(conn)
 
 
+def count_user_completed_tryouts(user_id, kode_paket: str) -> int:
+    """Menghitung jumlah sesi Try Out yang telah diselesaikan member untuk paket tertentu."""
+    if not user_id or not kode_paket:
+        return 0
+    init_db()
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT COUNT(*) FROM riwayat_ujian WHERE user_id = ? AND kode_paket = ?",
+        (user_id, kode_paket),
+    ).fetchone()
+    conn.close()
+    return int(row[0]) if row else 0
+
+
 def get_used_question_ids(user_id, kode_paket: str) -> list:
     """Mengambil daftar ID soal yang pernah dikerjakan oleh member agar sesi berikutnya selalu berbeda."""
     if not user_id:
@@ -618,3 +646,33 @@ def remove_device_session(session_token: str):
     conn = get_connection()
     conn.execute("DELETE FROM active_sessions WHERE session_token = ?", (session_token,))
     commit_and_close(conn)
+
+
+def create_package_order(user_id: int, kode_paket: str, nama_paket: str, harga: int = 0) -> tuple:
+    """Menyimpan pengajuan pembelian/upgrade paket baru oleh member dengan status Menunggu Verifikasi."""
+    init_db()
+    conn = get_connection()
+    try:
+        conn.execute(
+            "INSERT INTO pesanan_paket (user_id, kode_paket, nama_paket, harga, status) VALUES (?, ?, ?, ?, 'Menunggu Verifikasi')",
+            (int(user_id), kode_paket.strip(), nama_paket.strip(), int(harga)),
+        )
+        commit_and_close(conn)
+        return True, f"Pengajuan paket **{nama_paket}** berhasil dibuat! Silakan lakukan pembayaran dan konfirmasi via WhatsApp agar Admin mengaktifkan paket Anda."
+    except Exception as exc:
+        conn.close()
+        return False, f"Gagal membuat pesanan: {exc}"
+
+
+def get_user_orders(user_id: int) -> list:
+    """Mengambil riwayat pembelian/upgrade paket milik member."""
+    if not user_id:
+        return []
+    init_db()
+    conn = get_connection()
+    rows = conn.execute(
+        "SELECT id, kode_paket, nama_paket, harga, status, waktu_pesan FROM pesanan_paket WHERE user_id = ? ORDER BY id DESC",
+        (int(user_id),),
+    ).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
