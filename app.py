@@ -72,7 +72,7 @@ if st.session_state["user_info"] is None and not is_admin_portal:
 render_hero(
     f"{APP_TITLE} — Portal Admin" if is_admin_portal else APP_TITLE,
     "Akses Khusus Administrator & Operator Sistem" if is_admin_portal else APP_SUBTITLE,
-    badge="PORTAL ADMIN KHUSUS" if is_admin_portal else "MULTI-ROLE UI ",
+    badge="PORTAL ADMIN KHUSUS" if is_admin_portal else "MULTI-ROLE UI",
 )
 
 # ==============================================================================
@@ -104,7 +104,7 @@ if st.session_state["user_info"] is None and is_admin_portal:
 # HALAMAN DASHBOARD PUBLIK (SEBELUM LOGIN)
 # ==============================================================================
 elif st.session_state["user_info"] is None:
-    # --- STATISTIK & VISUALISASI DATA REAL-TIME ---
+    # --- STATISTIK & VISUALISASI DATA REAL-TIME  ---
     conn_stat = get_connection()
     jml_selesai_to = conn_stat.execute("SELECT COUNT(*) FROM riwayat_ujian").fetchone()[0]
     jml_member_all = conn_stat.execute("SELECT COUNT(*) FROM users WHERE role NOT IN ('Admin', 'Operator')").fetchone()[0]
@@ -256,7 +256,7 @@ elif st.session_state["user_info"] is None:
     ])
 
     with dash_tab_paket:
-        st.subheader("📦 Pilihan Paket Try Out Resmi")
+        st.subheader("📦 Pilihan Paket Try Out Resmi (Tersinkronisasi Database)")
         conn = get_connection()
         df_pkt_pub = pd.read_sql_query(
             "SELECT kode_paket, nama_paket, paket_skd, jumlah_tryout, jumlah_soal, durasi_menit, tingkat_kesulitan, harga FROM paket_tryout",
