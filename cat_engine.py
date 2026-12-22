@@ -350,6 +350,10 @@ def render_cat_exam_interface(title: str, questions: list, duration_minutes: int
             st.rerun()
 
     if st.session_state.get(done_key):
+        analysis = st.session_state.get(f"{session_prefix}_analysis")
+        if analysis is None:
+            analysis = analyze_exam_results(questions, st.session_state[ans_key])
+            st.session_state[f"{session_prefix}_analysis"] = analysis
         if st.session_state.get(f"{session_prefix}_auto_locked"):
             st.error("⏰ **Waktu ujian telah habis!** Soal otomatis dikunci dan skor Anda telah tersimpan ke database.")
         # --- ANALISIS & VISUALISASI PRESISI HASIL TRY OUT ---
