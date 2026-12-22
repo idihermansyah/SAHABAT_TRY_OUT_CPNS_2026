@@ -253,147 +253,92 @@ def init_db():
             ],
         )
 
-    commit_and_close(conn)
-
-
-def register_member(nama: str, email: str, password: str, kode_paket: str = "PKT-SKD-110") -> tuple:
-    """Mendaftarkan member baru ke tabel users."""
-    init_db()
-    conn = get_connection()
-    role = "SKD & SKB Gold" if "GOLD" in kode_paket.upper() else "SKD Reguler"
-    try:
-        conn.execute(
-            "INSERT INTO users (nama, email, password, role, kode_paket_terpilih, status) VALUES (?, ?, ?, ?, ?, 'Menunggu Verifikasi')",
-            (nama.strip(), email.strip(), password.strip() or "123456", role, kode_paket),
+    # Seed Pengaturan Pembayaran & Verifikasi (selalu dipastikan tersedia tanpa menimpa data lama)
+    payment_defaults = [
+        ("PAYMENT_WA_DISPLAY", "0857-6822-9932", "Nomor WhatsApp Verifikasi (Tampilan)"),
+        ("PAYMENT_WA_NUMBER", "6285768229932", "Nomor WhatsApp Verifikasi (Format 62...)"),
+        ("PAYMENT_HEADER_INFO", "Daftar Akun Member Premium Sesuai Paket Pilihan dan Gold Sesuai Paket Pilihan Wajib Verifikasi Via WA 0857-6822-9932", "Ketentuan Pendaftaran & Verifikasi Member"),
+        ("PAYMENT_REK_BRI", "BRI 5733 0102 0163 535 Idi Hermansyah", "Rekening Kontribusi BRI"),
+        ("PAYMENT_REK_BSI", "BSI 1171168879 Idi Hermansyah", "Rekening Kontribusi BSI"),
+    ]
+    for k_set, v_set, ket_set in payment_defaults:
+        cur.execute(
+            "INSERT OR IGNORE INTO master_settings (kunci_setting, nilai_setting, keterangan) VALUES (?, ?, ?)",
+            (k_set, v_set, ket_set),
         )
-        commit_and_close(conn)
-        return True, "Registrasi berhasil dan tersimpan di database!"
-    except sqlite3.IntegrityError:
-        conn.close()
-        return False, "Email sudah terdaftar di dalam sistem."
 
-
-def authenticate_user(email: str, password: str):
-    """Memvalidasi login pengguna dari database SQLite."""
-    init_db()
-    conn = get_connection()
-    row = conn.execute(
-        "SELECT id, nama, email, role, kode_paket_terpilih, status FROM users WHERE LOWER(email) = LOWER(?) AND password = ?",
-        (email.strip(), password.strip()),
-    ).fetchone()
-    conn.close()
-    return dict(row) if row else None
-
-
-def register_device_session(user_id: int, max_devices: int = 2, device_info: str = "Web Browser") -> tuple:
-    """Mendaftarkan sesi login perangkat baru & membatasi maksimal 2 perangkat aktif bersamaan."""
-    init_db()
-    conn = get_connection()
-    # Bersihkan sesi yang sudah tidak aktif > 24 jam
-    conn.execute("DELETE FROM active_sessions WHERE last_seen < datetime('now', '-24 hours')")
-    active_count = conn.execute(
-        "SELECT COUNT(*) FROM active_sessions WHERE user_id = ?",
-        (user_id,),
-    ).fetchone()[0]
-    if active_count >= max_devices:
-        conn.close()
-        return False, f"Batas login maksimal {max_devices} perangkat bersamaan telah tercapai. Silakan keluar dari salah satu perangkat lain terlebih dahulu."
-    token = uuid.uuid4().hex
-    conn.execute(
-        "INSERT INTO active_sessions (user_id, session_token, device_info) VALUES (?, ?, ?)",
-        (user_id, token, device_info),
-    )
-    commit_and_close(conn)
-    return True, token
-
-
-def validate_device_session(user_id: int, session_token: str) -> bool:
-    """Memastikan token perangkat masih terdaftar aktif di database dan memperbarui last_seen."""
-    if not session_token:
-        return False
-    init_db()
-    conn = get_connection()
-    row = conn.execute(
-        "SELECT id FROM active_sessions WHERE user_id = ? AND session_token = ?",
-        (user_id, session_token),
-    ).fetchone()
-    if row:
-        conn.execute(
-            "UPDATE active_sessions SET last_seen = CURRENT_TIMESTAMP WHERE id = ?",
-            (row["id"],),
+    # Tabel khusus untuk menambahkan banyak saluran pembayaran & verifikasi secara fleksibel
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS pembayaran_verifikasi (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            label_saluran TEXT NOT NULL,
+            nomor_rekening TEXT NOT NULL,
+            atas_nama TEXT NOT NULL,
+            catatan TEXT DEFAULT '',
+            status TEXT DEFAULT 'Aktif'
         )
-        commit_and_close(conn)
-        return True
-    conn.close()
-    return False
-
-
-def remove_device_session(session_token: str):
-    """Menghapus sesi perangkat dari database saat pengguna logout."""
-    if not session_token:
-        return
-    init_db()
-    conn = get_connection()
-    conn.execute("DELETE FROM active_sessions WHERE session_token = ?", (session_token,))
-    commit_and_close(conn)
-
-
-def save_exam_result(user_id, kode_paket: str, skor_total: int):
-    """Menyimpan hasil ujian CAT ke tabel riwayat_ujian."""
-    init_db()
-    conn = get_connection()
-    conn.execute(
-        "INSERT INTO riwayat_ujian (user_id, kode_paket, skor_total) VALUES (?, ?, ?)",
-        (user_id, kode_paket, int(skor_total)),
+        """
     )
-    commit_and_close(conn)
-
-
-def record_used_questions(user_id, kode_paket: str, soal_ids: list):
-    """Menyimpan daftar ID soal yang telah dikerjakan agar sesi Try Out berikutnya menyajikan soal berbeda."""
-    valid_ids = [int(sid) for sid in (soal_ids or []) if isinstance(sid, int) and sid > 0]
-    if not valid_ids:
-        return
-    init_db()
-    conn = get_connection()
-    conn.executemany(
-        "INSERT INTO riwayat_soal_user (user_id, kode_paket, soal_id) VALUES (?, ?, ?)",
-        [(user_id, str(kode_paket), sid) for sid in valid_ids],
-    )
-    commit_and_close(conn)
-
-
-def get_used_question_ids(user_id, kode_paket: str) -> list:
-    """Mengambil seluruh ID soal yang pernah dikerjakan oleh member pada paket terkait."""
-    init_db()
-    conn = get_connection()
-    if user_id is None:
-        rows = conn.execute(
-            "SELECT DISTINCT soal_id FROM riwayat_soal_user WHERE user_id IS NULL AND kode_paket = ?",
-            (str(kode_paket),),
-        ).fetchall()
-    else:
-        rows = conn.execute(
-            "SELECT DISTINCT soal_id FROM riwayat_soal_user WHERE user_id = ? AND kode_paket = ?",
-            (user_id, str(kode_paket)),
-        ).fetchall()
-    conn.close()
-    return [int(r["soal_id"]) for r in rows]
-
-
-def update_user_profile(email_lama: str, nama_baru: str, password_baru: str = ""):
-    """Memperbarui profil member/admin langsung ke database SQLite."""
-    init_db()
-    conn = get_connection()
-    if password_baru.strip():
-        conn.execute(
-            "UPDATE users SET nama = ?, password = ? WHERE email = ?",
-            (nama_baru.strip(), password_baru.strip(), email_lama.strip()),
+    if cur.execute("SELECT COUNT(*) FROM pembayaran_verifikasi").fetchone()[0] == 0:
+        cur.executemany(
+            "INSERT INTO pembayaran_verifikasi (label_saluran, nomor_rekening, atas_nama, catatan, status) VALUES (?, ?, ?, ?, ?)",
+            [
+                ("BRI", "5733 0102 0163 535", "Idi Hermansyah", "Kontribusi Pengembangan Sistem Via BRI", "Aktif"),
+                ("BSI", "1171168879", "Idi Hermansyah", "Kontribusi Pengembangan Sistem Via BSI", "Aktif"),
+            ],
         )
-    else:
+
+    commit_and_close(conn)
+
+
+def get_active_payment_channels() -> list:
+    """Mengambil seluruh saluran pembayaran aktif dari tabel pembayaran_verifikasi."""
+    init_db()
+    conn = get_connection()
+    rows = conn.execute(
+        "SELECT id, label_saluran, nomor_rekening, atas_nama, catatan, status FROM pembayaran_verifikasi WHERE status = 'Aktif' ORDER BY id ASC"
+    ).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+def get_payment_verification_info() -> dict:
+    """Mengambil informasi Pembayaran & Verifikasi terbaru langsung dari tabel master_settings."""
+    init_db()
+    conn = get_connection()
+    rows = conn.execute(
+        "SELECT kunci_setting, nilai_setting FROM master_settings WHERE kunci_setting LIKE 'PAYMENT_%'"
+    ).fetchall()
+    conn.close()
+    data = {r["kunci_setting"]: r["nilai_setting"] for r in rows}
+    return {
+        "wa_display": data.get("PAYMENT_WA_DISPLAY", "0857-6822-9932"),
+        "wa_number": data.get("PAYMENT_WA_NUMBER", "6285768229932"),
+        "header_info": data.get(
+            "PAYMENT_HEADER_INFO",
+            "Daftar Akun Member Premium Sesuai Paket Pilihan dan Gold Sesuai Paket Pilihan Wajib Verifikasi Via WA 0857-6822-9932",
+        ),
+        "rek_bri": data.get("PAYMENT_REK_BRI", "BRI 5733 0102 0163 535 Idi Hermansyah"),
+        "rek_bsi": data.get("PAYMENT_REK_BSI", "BSI 1171168879 Idi Hermansyah"),
+    }
+
+
+def save_payment_verification_info(wa_display: str, wa_number: str, header_info: str, rek_bri: str, rek_bsi: str):
+    """Menyimpan perubahan informasi Pembayaran & Verifikasi ke tabel master_settings."""
+    init_db()
+    conn = get_connection()
+    pairs = [
+        ("PAYMENT_WA_DISPLAY", wa_display.strip(), "Nomor WhatsApp Verifikasi (Tampilan)"),
+        ("PAYMENT_WA_NUMBER", wa_number.strip(), "Nomor WhatsApp Verifikasi (Format 62...)"),
+        ("PAYMENT_HEADER_INFO", header_info.strip(), "Ketentuan Pendaftaran & Verifikasi Member"),
+        ("PAYMENT_REK_BRI", rek_bri.strip(), "Rekening Kontribusi BRI"),
+        ("PAYMENT_REK_BSI", rek_bsi.strip(), "Rekening Kontribusi BSI"),
+    ]
+    for k_set, v_set, ket_set in pairs:
         conn.execute(
-            "UPDATE users SET nama = ? WHERE email = ?",
-            (nama_baru.strip(), email_lama.strip()),
+            "INSERT OR REPLACE INTO master_settings (kunci_setting, nilai_setting, keterangan) VALUES (?, ?, ?)",
+            (k_set, v_set, ket_set),
         )
     commit_and_close(conn)
 

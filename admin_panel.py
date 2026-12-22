@@ -104,12 +104,12 @@ def render_admin_operator_workspace(user_info: dict):
     """Ruang kerja utama Admin & Operator dengan 5 tab CRUD terintegrasi SQLite WAL."""
     st.markdown(f"## 🛡️ Panel Admin & Operator — {user_info.get('nama', 'Admin')}")
     st.caption("Seluruh perubahan pada 5 modul di bawah ini tersimpan otomatis & permanen ke database SQLite (`sahabat_cpns_2026.db`).")
-
-    t1, t2, t3, t4, t5 = st.tabs([
+    t1, t2, t3, t4, t5, t6 = st.tabs([
         "👥 Verifikasi & Data Member",
         "📦 Pengaturan Paket Try Out",
         "📚 Bank Soal & Impor Excel",
         "📰 Berita & Pengumuman",
+        "💳 Pembayaran & Verifikasi",
         "⚙️ Data Induk Sistem",
     ])
 
@@ -504,42 +504,102 @@ def render_admin_operator_workspace(user_info: dict):
 
         render_selectable_grid("brt", df_brt, "id", ["judul", "kategori"], "berita_pengumuman", edit_berita)
 
-    # 5. DATA INDUK SISTEM
+    # 5. PEMBAYARAN & VERIFIKASI (ADMIN & OPERATOR)
     with t5:
-        st.subheader("⚙️ Data Induk Sistem")
-        with st.expander("➕ Tambah Parameter Induk"):
-            with st.form("form_add_set"):
-                k = st.text_input("Kunci Setting")
-                v = st.text_input("Nilai Setting")
-                ket = st.text_input("Keterangan")
-                if st.form_submit_button("Simpan Parameter", type="primary") and k:
-                    c = get_connection()
-                    c.execute("INSERT OR REPLACE INTO master_settings (kunci_setting, nilai_setting, keterangan) VALUES (?, ?, ?)", (k.strip(), v.strip(), ket.strip()))
-                    commit_and_close(c)
-                    st.success("Parameter tersimpan!")
-                    st.rerun()
+        st.subheader("💳 Pembayaran & Verifikasi (Admin & Operator)")
+        st.caption("Kelola ketentuan verifikasi WhatsApp dan seluruh saluran rekening/e-wallet yang tampil otomatis di halaman Daftar Member Baru.")
+        from database import get_payment_verification_info, save_payment_verification_info
+        pay_info = get_payment_verification_info()
+        with st.form("form_payment_verification"):
+            pv_header = st.text_area(
+                "Ketentuan Pendaftaran & Verifikasi",
+                value=pay_info["header_info"],
+                height=80,
+            )
+            cpv1, cpv2 = st.columns(2)
+            with cpv1:
+                pv_wa_disp = st.text_input("Nomor WA Verifikasi (Tampilan)", value=pay_info["wa_display"])
+                pv_bri = st.text_input("Rekening BRI Utama", value=pay_info["rek_bri"])
+            with cpv2:
+                pv_wa_num = st.text_input("Nomor WA Verifikasi (Format 62...)", value=pay_info["wa_number"])
+                pv_bsi = st.text_input("Rekening BSI Utama", value=pay_info["rek_bsi"])
+            if st.form_submit_button("💾 Simpan Info Pembayaran & Verifikasi", type="primary"):
+                save_payment_verification_info(pv_wa_disp, pv_wa_num, pv_header, pv_bri, pv_bsi)
+                st.success("Informasi Pembayaran & Verifikasi berhasil diperbarui di database!")
+                st.rerun()
 
-        conn = get_connection()
-        df_set = pd.read_sql_query("SELECT id, kunci_setting, nilai_setting, keterangan FROM master_settings ORDER BY id DESC", conn)
-        conn.close()
-        q, _ = render_search_filter_bar("set", "Filter", [])
+        st.markdown("##### ➕ Tambah Saluran Pembayaran / Rekening / E-Wallet Baru")
+        with st.form("form_add_payment_channel"):
+            pc1, pc2, pc3 = st.columns(3)
+            with pc1:
+                pc_label = st.text_input("Nama Bank / E-Wallet", placeholder="Contoh: BRI / BSI / DANA / Mandiri")
+            with pc2:
+                pc_norek = st.text_input("Nomor Rekening / HP", placeholder="Contoh: 5733 0102 0163 535")
+            with pc3:
+                pc_an = st.text_input("Atas Nama", value="Idi Hermansyah")
+            pc_cat = st.text_input("Catatan (Opsional)", value="Kontribusi Pengembangan Sistem")
+            if st.form_submit_button("➕ Tambahkan Saluran Pembayaran", type="primary") and pc_label and pc_norek:
+                c = get_connection()
+                c.execute(
+                    "INSERT INTO pembayaran_verifikasi (label_saluran, nomor_rekening, atas_nama, catatan, status) VALUES (?, ?, ?, ?, 'Aktif')",
+                    (pc_label.strip(), pc_norek.strip(), pc_an.strip(), pc_cat.strip()),
+                )
+                commit_and_close(c)
+                st.success(f"Saluran pembayaran **{pc_label}** berhasil ditambahkan ke database!")
+                st.rerun()
+
+        conn_pv = get_connection()
+        df_pv = pd.read_sql_query("SELECT id, label_saluran, nomor_rekening, atas_nama, catatan, status FROM pembayaran_verifikasi ORDER BY id ASC", conn_pv)
+        conn_pv.close()
+        if not df_pv.empty:
+            st.caption("📋 Daftar Saluran Pembayaran Tersimpan:")
+            def edit_pv(row):
+                with st.form(f"form_edit_pv_{row['id']}"):
+                    ep1, ep2, ep3 = st.columns(3)
+                    with ep1:
+                        e_lbl = st.text_input("Nama Bank / E-Wallet", value=row["label_saluran"])
+                    with ep2:
+                        e_nrk = st.text_input("Nomor Rekening / HP", value=row["nomor_rekening"])
+                    with ep3:
+                        e_an = st.text_input("Atas Nama", value=row["atas_nama"])
+                    e_cat = st.text_input("Catatan", value=row.get("catatan", ""))
+                    e_sts = st.selectbox("Status", ["Aktif", "Nonaktif"], index=0 if row["status"] == "Aktif" else 1)
+                    if st.form_submit_button("💾 Simpan Perubahan Saluran", type="primary"):
+                        c = get_connection()
+                        c.execute(
+                            "UPDATE pembayaran_verifikasi SET label_saluran=?, nomor_rekening=?, atas_nama=?, catatan=?, status=? WHERE id=?",
+                            (e_lbl.strip(), e_nrk.strip(), e_an.strip(), e_cat.strip(), e_sts, int(row["id"])),
+                        )
+                        commit_and_close(c)
+                        st.session_state["pv_editing_id"] = None
+                        st.success("Saluran pembayaran berhasil diperbarui!")
+                        st.rerun()
+            render_selectable_grid("pv", df_pv, "id", ["label_saluran", "nomor_rekening", "atas_nama", "status"], "pembayaran_verifikasi", edit_pv)
+
+    # 6. DATA INDUK SISTEM
+    with t6:
+        st.subheader("⚙️ Data Induk Sistem")
+        conn_ms = get_connection()
+        df_ms = pd.read_sql_query("SELECT id, kunci_setting, nilai_setting, keterangan FROM master_settings ORDER BY id ASC", conn_ms)
+        conn_ms.close()
+        q, _ = render_search_filter_bar("ms", "Filter", [])
         if q:
-            df_set = df_set[df_set.apply(lambda r: q in str(r.values).lower(), axis=1)]
+            df_ms = df_ms[df_ms.apply(lambda r: q in str(r.values).lower(), axis=1)]
 
         def edit_setting(row):
-            with st.form(f"form_edit_set_{row['id']}"):
-                es_k = st.text_input("Kunci Setting", value=row["kunci_setting"])
-                es_v = st.text_input("Nilai Setting", value=row["nilai_setting"])
-                es_ket = st.text_input("Keterangan", value=row.get("keterangan", ""))
-                if st.form_submit_button("💾 Simpan Perubahan Parameter", type="primary"):
+            with st.form(f"form_edit_ms_{row['id']}"):
+                e_kunci = st.text_input("Kunci Setting", value=row["kunci_setting"], disabled=True)
+                e_nilai = st.text_input("Nilai Setting", value=row["nilai_setting"])
+                e_ket = st.text_input("Keterangan", value=row.get("keterangan", ""))
+                if st.form_submit_button("💾 Simpan Perubahan Setting", type="primary"):
                     c = get_connection()
                     c.execute(
-                        "UPDATE master_settings SET kunci_setting=?, nilai_setting=?, keterangan=? WHERE id=?",
-                        (es_k.strip(), es_v.strip(), es_ket.strip(), int(row["id"])),
+                        "UPDATE master_settings SET nilai_setting=?, keterangan=? WHERE id=?",
+                        (e_nilai.strip(), e_ket.strip(), int(row["id"])),
                     )
                     commit_and_close(c)
-                    st.session_state["set_editing_id"] = None
-                    st.success("Parameter induk berhasil diperbarui!")
+                    st.session_state["ms_editing_id"] = None
+                    st.success(f"Setting **{e_kunci}** berhasil diperbarui!")
                     st.rerun()
 
-        render_selectable_grid("set", df_set, "id", ["kunci_setting", "nilai_setting", "keterangan"], "master_settings", edit_setting)
+        render_selectable_grid("ms", df_ms, "id", ["kunci_setting", "nilai_setting", "keterangan"], "master_settings", edit_setting)

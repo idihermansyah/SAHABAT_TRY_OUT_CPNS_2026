@@ -1,5 +1,3 @@
-"""Aplikasi Utama Sahabat Try Out CPNS 2026 — Dashboard Publik, Member & Admin."""
-
 import urllib.parse
 import pandas as pd
 import streamlit as st
@@ -32,6 +30,17 @@ except ImportError:
         return True
     def remove_device_session(session_token: str):
         pass
+try:
+    from database import get_payment_verification_info
+except ImportError:
+    def get_payment_verification_info() -> dict:
+        return {
+            "wa_display": PAYMENT_CONFIG["wa_display"],
+            "wa_number": PAYMENT_CONFIG["wa_number"],
+            "header_info": "Daftar Akun Member Premium Sesuai Paket Pilihan dan Gold Sesuai Paket Pilihan Wajib Verifikasi Via WA 0857-6822-9932",
+            "rek_bri": "BRI 5733 0102 0163 535 Idi Hermansyah",
+            "rek_bsi": "BSI 1171168879 Idi Hermansyah",
+        }
 from ui_theme import inject_premium_css, render_hero
 from cat_engine import render_cat_exam_interface
 from admin_panel import render_admin_operator_workspace
@@ -214,13 +223,21 @@ elif st.session_state["user_info"] is None:
 
             elif active_view == "register":
                 st.subheader("📝 Daftar Member Baru")
+                pay_db = get_payment_verification_info()
+                try:
+                    from database import get_active_payment_channels
+                    channels = get_active_payment_channels()
+                except ImportError:
+                    channels = []
+                if channels:
+                    rek_lines = "\n".join([f"• **{ch['label_saluran']} {ch['nomor_rekening']} {ch['atas_nama']}**" for ch in channels])
+                else:
+                    rek_lines = f"• **{pay_db['rek_bri']}**\n• **{pay_db['rek_bsi']}**"
                 st.info(
-                    f"💳 **Kontribusi Pengembangan Sistem**\n\n"
-                    f"• **Member Premium** — Tingkat Soal **Intermediate**\n"
-                    f"• **Member Gold** — Tingkat Soal **HOTS & FR**\n\n"
-                    f"• **BRI:** `5733 0102 0163 535` a.n. **Idi Hermansyah**\n"
-                    f"• **BSI:** `1171168879` a.n. **Idi Hermansyah**\n\n"
-                    f"📲 **Wajib Verifikasi Via WhatsApp:** `{PAYMENT_CONFIG['wa_display']}`"
+                    f"📌 **{pay_db['header_info']}**\n\n"
+                    f"💳 **Kontribusi Pengembangan Sistem Via:**\n\n"
+                    f"{rek_lines}\n\n"
+                    f"📲 **Wajib Verifikasi Via WhatsApp:** `{pay_db['wa_display']}`"
                 )
                 conn = get_connection()
                 df_pkt_opt = pd.read_sql_query("SELECT kode_paket, nama_paket, harga FROM paket_tryout", conn)
@@ -243,9 +260,9 @@ elif st.session_state["user_info"] is None:
                                 f"Halo Admin Sahabat Try Out CPNS, saya ingin verifikasi akun Member:\n"
                                 f"Nama: {r_nama}\nEmail: {r_email}\nPaket: {r_pkt}"
                             )
-                            wa_url = f"https://wa.me/{PAYMENT_CONFIG['wa_number']}?text={pesan_wa}"
+                            wa_url = f"https://wa.me/{pay_db['wa_number']}?text={pesan_wa}"
                             st.link_button(
-                                f"📲 Verifikasi Sekarang Via WhatsApp ({PAYMENT_CONFIG['wa_display']})",
+                                f"📲 Verifikasi Sekarang Via WhatsApp ({pay_db['wa_display']})",
                                 wa_url,
                                 type="primary",
                                 use_container_width=True,
