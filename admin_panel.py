@@ -218,7 +218,7 @@ def render_admin_operator_workspace(user_info: dict):
     with t3:
         st.subheader("📚 Bank Soal & Impor Excel")
         with st.expander("📤 Impor Soal dari Excel (.xlsx) / CSV"):
-            st.caption("Kolom wajib: `Pilihan Paket`, `kategori`, `tingkat_kesulitan`, `pertanyaan`, `opsi_a`, `opsi_b`, `opsi_c`, `opsi_d`, `opsi_e`, `kunci`, `penjelasan`")
+            st.caption("Kolom wajib: `Pilihan Paket`, `kategori`, `tingkat_kesulitan`, `pertanyaan`, `opsi_a`, `opsi_b`, `opsi_c`, `opsi_d`, `opsi_e`, `kunci`, `Bobot_nilai`, `penjelasan`")
 
             df_template = pd.DataFrame([
                 {
@@ -232,6 +232,7 @@ def render_admin_operator_workspace(user_info: dict):
                     "opsi_d": "NKRI",
                     "opsi_e": "Sumpah Pemuda",
                     "kunci": "A",
+                    "Bobot_nilai": "5",
                     "penjelasan": "Pancasila merupakan dasar negara Indonesia yang tercantum dalam Pembukaan UUD 1945 alinea keempat.",
                 },
                 {
@@ -245,10 +246,11 @@ def render_admin_operator_workspace(user_info: dict):
                     "opsi_d": "45",
                     "opsi_e": "50",
                     "kunci": "C",
+                    "Bobot_nilai": "5",
                     "penjelasan": "Penjumlahan sederhana: 15 + 25 = 40.",
                 },
                 {
-                    "Pilihan Paket": "SKB",
+                    "Pilihan Paket": "SKD",
                     "kategori": "TKP",
                     "tingkat_kesulitan": "HOTS & FR",
                     "pertanyaan": "Contoh soal HOTS & FR (Member Gold): Ketika melihat antrean panjang layanan publik, sikap Anda adalah...",
@@ -258,6 +260,7 @@ def render_admin_operator_workspace(user_info: dict):
                     "opsi_d": "Pulang",
                     "opsi_e": "Menyuruh orang lain",
                     "kunci": "B",
+                    "Bobot_nilai": "A:1,B:5,C:2,D:3,E:4",
                     "penjelasan": "Mengantre tertib dan membantu lansia mencerminkan nilai pelayanan publik dan empati yang tinggi.",
                 },
             ])
@@ -293,7 +296,7 @@ def render_admin_operator_workspace(user_info: dict):
                     inserted = 0
                     for _, r in df_imp.iterrows():
                         c.execute(
-                            "INSERT INTO bank_soal (pilihan_paket, kategori, tingkat_kesulitan, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci, penjelasan) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                            "INSERT INTO bank_soal (pilihan_paket, kategori, tingkat_kesulitan, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci, bobot_nilai, penjelasan) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                             (
                                 str(r.get("Pilihan Paket", r.get("pilihan_paket", "SKD"))),
                                 str(r.get("kategori", "TWK")),
@@ -305,6 +308,7 @@ def render_admin_operator_workspace(user_info: dict):
                                 str(r.get("opsi_d", "")),
                                 str(r.get("opsi_e", "")),
                                 str(r.get("kunci", "A")),
+                                str(r.get("Bobot_nilai", r.get("bobot_nilai", "5"))),
                                 str(r.get("penjelasan", r.get("Penjelasan", ""))),
                             ),
                         )
@@ -334,26 +338,27 @@ def render_admin_operator_workspace(user_info: dict):
                     od = st.text_input("Opsi D")
                     oe = st.text_input("Opsi E")
                     kunci = st.selectbox("Kunci", ["A", "B", "C", "D", "E"])
+                s_bobot = st.text_input("Bobot_nilai", value="5", help="TWK/TIU: 5 | TKP: A:5,B:4,C:3,D:2,E:1")
                 s_penjelasan = st.text_area("Penjelasan Jawaban Benar")
                 if st.form_submit_button("Simpan Soal", type="primary") and s_tanya:
                     c = get_connection()
                     c.execute(
-                        "INSERT INTO bank_soal (pilihan_paket, kategori, tingkat_kesulitan, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci, penjelasan) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                        (s_pkt, s_kat, s_tkt, s_tanya, oa, ob, oc, od, oe, kunci, s_penjelasan),
+                        "INSERT INTO bank_soal (pilihan_paket, kategori, tingkat_kesulitan, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci, bobot_nilai, penjelasan) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (s_pkt, s_kat, s_tkt, s_tanya, oa, ob, oc, od, oe, kunci, s_bobot.strip() or "5", s_penjelasan),
                     )
                     commit_and_close(c)
-                    st.success("Soal & penjelasan berhasil disimpan ke database!")
+                    st.success("Soal, bobot nilai & penjelasan berhasil disimpan ke database!")
                     st.rerun()
 
         conn = get_connection()
-        df_soal = pd.read_sql_query("SELECT id, pilihan_paket, kategori, tingkat_kesulitan, pertanyaan, kunci, penjelasan FROM bank_soal ORDER BY id DESC", conn)
+        df_soal = pd.read_sql_query("SELECT id, pilihan_paket, kategori, tingkat_kesulitan, pertanyaan, kunci, bobot_nilai, penjelasan FROM bank_soal ORDER BY id DESC", conn)
         conn.close()
         q, f_tkt = render_search_filter_bar("soal", "Filter Tingkat Kesulitan", TINGKAT_SOAL_OPTIONS)
         if q:
             df_soal = df_soal[df_soal.apply(lambda r: q in str(r.values).lower(), axis=1)]
         if f_tkt != "Semua":
             df_soal = df_soal[df_soal["tingkat_kesulitan"] == f_tkt]
-        render_selectable_grid("soal", df_soal, "id", ["pilihan_paket", "kategori", "tingkat_kesulitan", "pertanyaan", "kunci", "penjelasan"], "bank_soal")
+        render_selectable_grid("soal", df_soal, "id", ["pilihan_paket", "kategori", "tingkat_kesulitan", "pertanyaan", "kunci", "bobot_nilai", "penjelasan"], "bank_soal")
 
     # 4. BERITA & PENGUMUMAN
     with t4:

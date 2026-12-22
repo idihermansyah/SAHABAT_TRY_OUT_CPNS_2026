@@ -30,6 +30,36 @@ REKOMENDASI_MATERI = {
 }
 
 
+def parse_bobot_tkp(bobot_raw: str, huruf_jawab: str, kunci: str) -> int:
+    """Membaca bobot TKP (5,4,3,2,1) dari kolom Bobot_nilai (format 'A:5,B:4,...' atau '5,4,3,2,1')."""
+    opsi_order = ["A", "B", "C", "D", "E"]
+    raw = str(bobot_raw or "").strip().upper()
+    if ":" in raw:
+        mapping = {}
+        for pair in raw.split(","):
+            if ":" in pair:
+                k, v = pair.split(":", 1)
+                try:
+                    mapping[k.strip()] = max(1, min(5, int(v.strip())))
+                except ValueError:
+                    pass
+        if huruf_jawab in mapping:
+            return mapping[huruf_jawab]
+    elif "," in raw:
+        parts = [p.strip() for p in raw.split(",")]
+        if len(parts) == 5 and huruf_jawab in opsi_order:
+            try:
+                return max(1, min(5, int(parts[opsi_order.index(huruf_jawab)])))
+            except ValueError:
+                pass
+    if huruf_jawab == kunci:
+        return 5
+    if huruf_jawab in opsi_order and kunci in opsi_order:
+        dist = (opsi_order.index(huruf_jawab) - opsi_order.index(kunci)) % 5
+        return max(1, 5 - dist)
+    return 1
+
+
 def analyze_exam_results(questions: list, answers: dict) -> dict:
     """Menghitung metrik presisi per kategori dengan pembobotan resmi SKD BKN (TWK/TIU: 5/0, TKP: 1-5/0)."""
     total_q = len(questions)
@@ -47,34 +77,31 @@ def analyze_exam_results(questions: list, answers: dict) -> dict:
 
         ans = answers.get(i, "")
         kunci = str(item.get("kunci", "A")).strip().upper()
+        bobot_raw = str(item.get("bobot_nilai", "5")).strip()
         if not ans:
             kosong_total += 1
             stats[kat]["kosong"] += 1
         elif kat == "TKP":
-            # Pembobotan TKP: bernilai paling rendah 1 dan paling tinggi 5 (5,4,3,2,1), tidak menjawab 0
             huruf_jawab = ans[0].upper() if ans else ""
-            if huruf_jawab == kunci:
-                poin = 5
+            poin = parse_bobot_tkp(bobot_raw, huruf_jawab, kunci)
+            if poin == 5:
                 benar_total += 1
                 stats[kat]["benar"] += 1
             else:
-                opsi_order = ["A", "B", "C", "D", "E"]
-                if huruf_jawab in opsi_order and kunci in opsi_order:
-                    dist = (opsi_order.index(huruf_jawab) - opsi_order.index(kunci)) % 5
-                    poin = max(1, 5 - dist)
-                else:
-                    poin = 1
-                stats[kat]["salah"] += 1
                 salah_total += 1
+                stats[kat]["salah"] += 1
             stats[kat]["skor"] += poin
             skor_total += poin
         else:
-            # Pembobotan TWK & TIU: benar bernilai 5, salah/tidak menjawab bernilai 0
+            try:
+                bobot_benar = int(bobot_raw) if bobot_raw.isdigit() else 5
+            except ValueError:
+                bobot_benar = 5
             if ans.startswith(f"{kunci}."):
                 benar_total += 1
                 stats[kat]["benar"] += 1
-                stats[kat]["skor"] += 5
-                skor_total += 5
+                stats[kat]["skor"] += bobot_benar
+                skor_total += bobot_benar
             else:
                 salah_total += 1
                 stats[kat]["salah"] += 1
@@ -229,7 +256,7 @@ def render_cat_exam_interface(title: str, questions: list, duration_minutes: int
         st.markdown(
             f"""
             <div style="background:#F8FAFC; border:1px solid #CBD5E1; border-left:5px solid #4F46E5; padding:0.7rem 1rem; border-radius:8px; margin-bottom:0.8rem;">
-                <b>SOAL NO. {idx + 1}</b> &nbsp;|&nbsp; Kategori: <b>{q.get('kategori', 'SKD')}</b> &nbsp;|&nbsp; Tingkat: <b>{q.get('tingkat_kesulitan', 'Basic / Standard')}</b>
+                <b>SOAL NO. {idx + 1}</b> &nbsp;|&nbsp; Kategori: <b>{q.get('kategori', 'SKD')}</b> &nbsp;|&nbsp; Tingkat: <b>{q.get('tingkat_kesulitan', 'Basic / Standard')}</b> &nbsp;|&nbsp; Bobot: <b>{q.get('bobot_nilai', '5')}</b>
             </div>
             """,
             unsafe_allow_html=True,
@@ -343,7 +370,7 @@ def render_cat_exam_interface(title: str, questions: list, duration_minutes: int
                 is_right = user_ans.startswith(f"{item['kunci']}.")
                 status_icon = "✅" if is_right else "❌"
                 st.markdown(f"**{status_icon} Soal {i + 1} ({item.get('kategori', 'SKD')})** — {item['pertanyaan']}")
-                st.caption(f"Jawaban Anda: **{user_ans}** | Kunci Benar: **{item['kunci']}**")
+                st.caption(f"Jawaban Anda: **{user_ans}** | Kunci Benar: **{item['kunci']}** | Bobot Nilai: **{item.get('bobot_nilai', '5')}**")
                 st.info(f"💡 **Penjelasan:** {item.get('penjelasan') or 'Pembahasan belum ditambahkan.'}")
 
         st.markdown("---")

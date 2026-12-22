@@ -35,6 +35,17 @@ SKOR_MAKSIMAL_SKD = {
     "TOTAL": 550,
 }
 
+KETENTUAN_SKB = {
+    "durasi_umum_menit": 90,
+    "durasi_disabilitas_netra_menit": 120,
+    "jumlah_soal_dominan_hitung": 80,
+    "jumlah_soal_non_hitung": 100,
+    "bobot_benar": 5,
+    "bobot_salah_atau_kosong": 0,
+    "skor_maks_dominan_hitung": 400,
+    "skor_maks_non_hitung": 500,
+}
+
 DEFAULT_ROLES = [
     "SKD Reguler",
     "SKD & SKB Gold",
