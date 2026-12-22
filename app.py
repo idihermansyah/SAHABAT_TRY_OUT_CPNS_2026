@@ -195,17 +195,30 @@ elif st.session_state["user_info"] is None:
                         user = authenticate_user(l_email, l_pass)
                         if user:
                             if user.get("role") not in ("Admin", "Operator") and user.get("status") != "Terverifikasi":
+                                pay_db_login = get_payment_verification_info()
+                                try:
+                                    from database import get_active_payment_channels
+                                    ch_login = get_active_payment_channels()
+                                except ImportError:
+                                    ch_login = []
+                                if ch_login:
+                                    rek_login = " • ".join([f"**{ch['label_saluran']} {ch['nomor_rekening']} {ch['atas_nama']}**" for ch in ch_login])
+                                else:
+                                    rek_login = f"**{pay_db_login['rek_bri']}** • **{pay_db_login['rek_bsi']}**"
                                 st.warning(
-                                    f"⏳ Akun Anda (**{user['nama']}**) saat ini masih berstatus **{user.get('status')}**. "
-                                    f"Akun Member baru akan aktif setelah diverifikasi oleh Admin melalui WhatsApp **{PAYMENT_CONFIG['wa_display']}**."
+                                    f"⏳ Akun Anda (**{user['nama']}**) saat ini masih berstatus **{user.get('status')}**.\n\n"
+                                    f"📌 **{pay_db_login['header_info']}**\n\n"
+                                    f"💳 **Kontribusi Pengembangan Sistem Via:**\n\n"
+                                    f"- {rek_login}\n\n"
+                                    f"📲 **Wajib Verifikasi Via WhatsApp:** `{pay_db_login['wa_display']}`"
                                 )
                                 pesan_wa = urllib.parse.quote(
                                     f"Halo Admin Sahabat Try Out CPNS, mohon verifikasi aktivasi akun Member saya:\n"
                                     f"Nama: {user['nama']}\nEmail: {user['email']}\nPaket: {user.get('kode_paket_terpilih', '-')}"
                                 )
                                 st.link_button(
-                                    f"📲 Hubungi Admin Via WhatsApp ({PAYMENT_CONFIG['wa_display']})",
-                                    f"https://wa.me/{PAYMENT_CONFIG['wa_number']}?text={pesan_wa}",
+                                    f"📲 Hubungi Admin Via WhatsApp ({pay_db_login['wa_display']})",
+                                    f"https://wa.me/{pay_db_login['wa_number']}?text={pesan_wa}",
                                     type="primary",
                                     use_container_width=True,
                                 )
@@ -230,13 +243,13 @@ elif st.session_state["user_info"] is None:
                 except ImportError:
                     channels = []
                 if channels:
-                    rek_lines = "\n".join([f"• **{ch['label_saluran']} {ch['nomor_rekening']} {ch['atas_nama']}**" for ch in channels])
+                    rek_lines = " • ".join([f"**{ch['label_saluran']} {ch['nomor_rekening']} {ch['atas_nama']}**" for ch in channels])
                 else:
-                    rek_lines = f"• **{pay_db['rek_bri']}**\n• **{pay_db['rek_bsi']}**"
+                    rek_lines = f"**{pay_db['rek_bri']}** • **{pay_db['rek_bsi']}**"
                 st.info(
                     f"📌 **{pay_db['header_info']}**\n\n"
                     f"💳 **Kontribusi Pengembangan Sistem Via:**\n\n"
-                    f"{rek_lines}\n\n"
+                    f"- {rek_lines}\n\n"
                     f"📲 **Wajib Verifikasi Via WhatsApp:** `{pay_db['wa_display']}`"
                 )
                 conn = get_connection()
