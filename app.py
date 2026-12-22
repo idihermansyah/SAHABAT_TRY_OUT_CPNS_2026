@@ -16,8 +16,13 @@ from database import (
     verify_and_change_password,
     get_paket_detail,
     fetch_exam_questions,
-    get_used_question_ids,
 )
+try:
+    from database import get_used_question_ids
+except ImportError:
+    def get_used_question_ids(user_id, kode_paket: str) -> list:
+        """Fallback aman jika database.py versi lama belum memiliki get_used_question_ids."""
+        return []
 from ui_theme import inject_premium_css, render_hero
 from cat_engine import render_cat_exam_interface
 from admin_panel import render_admin_operator_workspace
