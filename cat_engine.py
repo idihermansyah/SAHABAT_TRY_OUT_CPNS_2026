@@ -178,6 +178,23 @@ def render_cat_exam_interface(title: str, questions: list, duration_minutes: int
     elapsed_seconds = int(time.time() - st.session_state[start_key])
     remaining_seconds = max(0, total_seconds - elapsed_seconds)
 
+    # --- AUTO-LOCK & AUTO-SAVE SAAT WAKTU HABIS ---
+    if remaining_seconds <= 0 and not st.session_state.get(done_key):
+        analysis_auto = analyze_exam_results(questions, st.session_state[ans_key])
+        user = st.session_state.get("user_info")
+        uid = user.get("id") if isinstance(user, dict) else None
+        save_exam_result(uid, session_prefix, analysis_auto["skor_total"])
+        current_ids = [q["id"] for q in questions if isinstance(q.get("id"), int) and q["id"] > 0]
+        try:
+            from database import record_used_questions
+            record_used_questions(uid, session_prefix, current_ids)
+        except Exception:
+            pass
+        st.session_state[done_key] = True
+        st.session_state[f"{session_prefix}_analysis"] = analysis_auto
+        st.session_state[f"{session_prefix}_auto_locked"] = True
+
+    is_locked = bool(st.session_state.get(done_key))
     total = len(questions)
     idx = max(0, min(st.session_state[idx_key], total - 1))
     q = questions[idx]
@@ -272,23 +289,27 @@ def render_cat_exam_interface(title: str, questions: list, duration_minutes: int
             opsi_list,
             index=default_index,
             key=f"{session_prefix}_radio_{idx}",
+            disabled=is_locked,
         )
-        if pilihan is not None:
+        if not is_locked and pilihan is not None:
             st.session_state[ans_key][idx] = pilihan
+
+        if is_locked:
+            st.warning("🔒 Soal sudah terkunci karena ujian telah selesai / waktu habis. Klik **🔄 Mulai Try Out Baru** untuk memulai sesi baru dengan soal yang berbeda.")
 
         st.markdown("---")
         b_prev, b_save, b_skip = st.columns([1.1, 1.6, 1.3])
         with b_prev:
-            if st.button("⬅️ Sebelumnya", disabled=(idx == 0), use_container_width=True, key=f"{session_prefix}_prev"):
+            if st.button("⬅️ Sebelumnya", disabled=(idx == 0 or is_locked), use_container_width=True, key=f"{session_prefix}_prev"):
                 st.session_state[idx_key] = max(0, idx - 1)
                 st.rerun()
         with b_save:
-            if st.button("💾 Simpan & Lanjutkan", type="primary", use_container_width=True, key=f"{session_prefix}_next"):
+            if st.button("💾 Simpan & Lanjutkan", type="primary", disabled=is_locked, use_container_width=True, key=f"{session_prefix}_next"):
                 if idx < total - 1:
                     st.session_state[idx_key] = idx + 1
                 st.rerun()
         with b_skip:
-            if st.button("⏭️ Lewati Soal Ini", disabled=(idx == total - 1), use_container_width=True, key=f"{session_prefix}_skip"):
+            if st.button("⏭️ Lewati Soal Ini", disabled=(idx == total - 1 or is_locked), use_container_width=True, key=f"{session_prefix}_skip"):
                 st.session_state[idx_key] = min(total - 1, idx + 1)
                 st.rerun()
 
@@ -308,12 +329,12 @@ def render_cat_exam_interface(title: str, questions: list, duration_minutes: int
                             label = f"🟩 {q_num + 1}"
                         else:
                             label = f"{q_num + 1}"
-                        if st.button(label, key=f"{session_prefix}_nav_{q_num}", use_container_width=True):
+                        if st.button(label, key=f"{session_prefix}_nav_{q_num}", disabled=is_locked, use_container_width=True):
                             st.session_state[idx_key] = q_num
                             st.rerun()
 
         st.markdown("---")
-        if st.button("✅ Selesai Ujian & Simpan Skor", type="primary", use_container_width=True, key=f"{session_prefix}_finish"):
+        if st.button("✅ Selesai Ujian & Simpan Skor", type="primary", disabled=is_locked, use_container_width=True, key=f"{session_prefix}_finish"):
             analysis = analyze_exam_results(questions, st.session_state[ans_key])
             user = st.session_state.get("user_info")
             uid = user.get("id") if isinstance(user, dict) else None
@@ -329,12 +350,8 @@ def render_cat_exam_interface(title: str, questions: list, duration_minutes: int
             st.rerun()
 
     if st.session_state.get(done_key):
-        analysis = st.session_state.get(f"{session_prefix}_analysis") or analyze_exam_results(questions, st.session_state[ans_key])
-        st.success(
-            f"🎉 Ujian selesai & skor tersimpan ke database! "
-            f"Jawaban benar: **{analysis['benar']}/{analysis['total']}** | Skor Total: **{analysis['skor_total']}**"
-        )
-
+        if st.session_state.get(f"{session_prefix}_auto_locked"):
+            st.error("⏰ **Waktu ujian telah habis!** Soal otomatis dikunci dan skor Anda telah tersimpan ke database.")
         # --- ANALISIS & VISUALISASI PRESISI HASIL TRY OUT ---
         st.markdown("---")
         st.markdown("### 📊 Analisis & Visualisasi Hasil Try Out")
@@ -389,6 +406,7 @@ def render_cat_exam_interface(title: str, questions: list, duration_minutes: int
             st.session_state[ans_key] = {}
             st.session_state[idx_key] = 0
             st.session_state[done_key] = False
+            st.session_state.pop(f"{session_prefix}_auto_locked", None)
             st.session_state[start_key] = time.time()
             st.session_state.pop(f"{session_prefix}_analysis", None)
             st.rerun()
