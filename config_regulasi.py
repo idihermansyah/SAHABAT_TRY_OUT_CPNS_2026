@@ -1,7 +1,7 @@
 """Konfigurasi Visual, Tipografi, Pembayaran, dan Regulasi CAT BKN 2026."""
 
 APP_TITLE = "Sahabat Try Out CPNS 2026"
-APP_SUBTITLE = "Platform Simulasi CAT BKN Multi-Role • Super Elegan & Terintegrasi Database"
+APP_SUBTITLE = "Platform Simulasi CAT BKN Multi-Role"
 REGULASI_REF = "KepmenPANRB No. 674 Tahun 2026"
 
 THEME = {
