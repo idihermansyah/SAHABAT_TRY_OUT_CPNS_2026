@@ -86,6 +86,7 @@ def init_db():
             kategori TEXT DEFAULT 'TWK',
             tingkat_kesulitan TEXT DEFAULT 'Basic / Standard',
             pertanyaan TEXT NOT NULL,
+            gambar_pertanyaan TEXT DEFAULT '',
             opsi_a TEXT NOT NULL,
             opsi_b TEXT NOT NULL,
             opsi_c TEXT NOT NULL,
@@ -118,16 +119,10 @@ def init_db():
     except Exception:
         pass
 
-    cur.execute(
-        """
-        CREATE TABLE IF NOT EXISTS berita_pengumuman (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            judul TEXT NOT NULL,
-            kategori TEXT DEFAULT 'Berita',
-            isi TEXT NOT NULL
-        )
-        """
-    )
+    try:
+        cur.execute("ALTER TABLE bank_soal ADD COLUMN gambar_pertanyaan TEXT DEFAULT ''")
+    except Exception:
+        pass
 
     cur.execute(
         """
@@ -440,14 +435,14 @@ def fetch_exam_questions(target_count: int = 110, exclude_ids: list = None, ting
     conn = get_connection()
     if tingkat:
         rows = conn.execute(
-            "SELECT id, pilihan_paket, kategori, tingkat_kesulitan, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci, bobot_nilai, penjelasan FROM bank_soal WHERE LOWER(TRIM(tingkat_kesulitan)) = LOWER(TRIM(?)) ORDER BY RANDOM()",
+            "SELECT id, pilihan_paket, kategori, tingkat_kesulitan, pertanyaan, gambar_pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci, bobot_nilai, penjelasan FROM bank_soal WHERE LOWER(TRIM(tingkat_kesulitan)) = LOWER(TRIM(?)) ORDER BY RANDOM()",
             (tingkat,),
         ).fetchall()
     else:
         rows = []
     if not rows:
         rows = conn.execute(
-            "SELECT id, pilihan_paket, kategori, tingkat_kesulitan, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci, bobot_nilai, penjelasan FROM bank_soal ORDER BY RANDOM()"
+            "SELECT id, pilihan_paket, kategori, tingkat_kesulitan, pertanyaan, gambar_pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci, bobot_nilai, penjelasan FROM bank_soal ORDER BY RANDOM()"
         ).fetchall()
     conn.close()
 
@@ -485,6 +480,7 @@ def fetch_exam_questions(target_count: int = 110, exclude_ids: list = None, ting
             "kategori": q["kategori"],
             "tingkat_kesulitan": q.get("tingkat_kesulitan", tingkat or "Basic / Standard"),
             "pertanyaan": f"[No. {i + 1}] {q['pertanyaan']}",
+            "gambar_pertanyaan": str(q.get("gambar_pertanyaan") or "").strip(),
             "opsi": [
                 f"A. {q['opsi_a']}",
                 f"B. {q['opsi_b']}",
@@ -722,3 +718,16 @@ def get_user_active_packages(user_id: int, fallback_kode_paket: str = "PKT-SKD-1
     if fallback_kode_paket and fallback_kode_paket not in pkgs:
         pkgs.insert(0, fallback_kode_paket)
     return pkgs
+
+
+def save_question_image(uploaded_file) -> str:
+    """Menyimpan gambar pertanyaan yang diunggah ke folder uploads_soal/ dan mengembalikan path relatifnya."""
+    if uploaded_file is None:
+        return ""
+    uploads_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "uploads_soal")
+    os.makedirs(uploads_dir, exist_ok=True)
+    safe_name = f"{uuid.uuid4().hex[:10]}_{os.path.basename(uploaded_file.name).replace(' ', '_')}"
+    dest_path = os.path.join(uploads_dir, safe_name)
+    with open(dest_path, "wb") as f:
+        f.write(uploaded_file.getbuffer())
+    return os.path.join("uploads_soal", safe_name)

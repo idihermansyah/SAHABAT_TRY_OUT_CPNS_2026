@@ -307,6 +307,12 @@ def render_cat_exam_interface(title: str, questions: list, duration_minutes: int
             unsafe_allow_html=True,
         )
         st.markdown(f"#### {q['pertanyaan']}")
+        img_path = str(q.get("gambar_pertanyaan") or "").strip()
+        if img_path:
+            import os as _os_img
+            full_img = img_path if (img_path.startswith("http") or _os_img.path.isabs(img_path)) else _os_img.path.join(_os_img.path.dirname(_os_img.path.abspath(__file__)), img_path)
+            if img_path.startswith("http") or _os_img.path.exists(full_img):
+                st.image(full_img if not img_path.startswith("http") else img_path, caption=f"Gambar Soal No. {idx + 1}", use_container_width=True)
 
         prev_ans = st.session_state[ans_key].get(idx)
         opsi_list = q["opsi"]

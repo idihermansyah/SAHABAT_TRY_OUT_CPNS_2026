@@ -246,13 +246,14 @@ def render_admin_operator_workspace(user_info: dict):
     with t3:
         st.subheader("📚 Bank Soal & Impor Excel")
         with st.expander("📤 Impor Soal dari Excel (.xlsx) / CSV"):
-            st.caption("Urutan kolom wajib: `Pilihan Paket`, `kategori`, `tingkat_kesulitan`, `pertanyaan`, `opsi_a`–`opsi_e`, `kunci`, `Bobot_nilai`, `penjelasan`.")
+            st.caption("Urutan kolom wajib: `Pilihan Paket`, `kategori`, `tingkat_kesulitan`, `pertanyaan`, `Upload_Gambar_Pertanyaan`, `opsi_a`–`opsi_e`, `kunci`, `Bobot_nilai`, `penjelasan`.")
             df_template = pd.DataFrame([
                 {
                     "Pilihan Paket": "SKD",
                     "kategori": "TWK",
                     "tingkat_kesulitan": "Basic / Standard",
                     "pertanyaan": "Contoh soal Basic / Standard (Simulasi Kilat): Dasar negara Indonesia adalah...",
+                    "Upload_Gambar_Pertanyaan": "",
                     "opsi_a": "Pancasila",
                     "opsi_b": "UUD 1945",
                     "opsi_c": "Bhinneka Tunggal Ika",
@@ -267,6 +268,7 @@ def render_admin_operator_workspace(user_info: dict):
                     "kategori": "TIU",
                     "tingkat_kesulitan": "Intermediate",
                     "pertanyaan": "Contoh soal Intermediate (Member Premium): Hasil dari 15 + 25 adalah...",
+                    "Upload_Gambar_Pertanyaan": "",
                     "opsi_a": "30",
                     "opsi_b": "35",
                     "opsi_c": "40",
@@ -281,6 +283,7 @@ def render_admin_operator_workspace(user_info: dict):
                     "kategori": "TKP",
                     "tingkat_kesulitan": "HOTS & FR",
                     "pertanyaan": "Contoh soal HOTS & FR (Member Gold): Ketika melihat antrean panjang layanan publik, sikap Anda adalah...",
+                    "Upload_Gambar_Pertanyaan": "",
                     "opsi_a": "Menyerobot antrean",
                     "opsi_b": "Mengantre dengan tertib dan membantu mengarahkan lansia",
                     "opsi_c": "Marah-marah",
@@ -322,13 +325,16 @@ def render_admin_operator_workspace(user_info: dict):
                     c = get_connection()
                     inserted = 0
                     for _, r in df_imp.iterrows():
+                        raw_img = r.get("Upload_Gambar_Pertanyaan", r.get("gambar_pertanyaan", ""))
+                        img_val = "" if pd.isna(raw_img) else str(raw_img).strip()
                         c.execute(
-                            "INSERT INTO bank_soal (pilihan_paket, kategori, tingkat_kesulitan, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci, bobot_nilai, penjelasan) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                            "INSERT INTO bank_soal (pilihan_paket, kategori, tingkat_kesulitan, pertanyaan, gambar_pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci, bobot_nilai, penjelasan) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                             (
                                 str(r.get("Pilihan Paket", r.get("pilihan_paket", "SKD"))),
                                 str(r.get("kategori", "TWK")),
                                 str(r.get("tingkat_kesulitan", "Basic / Standard")),
                                 str(r.get("pertanyaan", "")),
+                                img_val,
                                 str(r.get("opsi_a", "")),
                                 str(r.get("opsi_b", "")),
                                 str(r.get("opsi_c", "")),
@@ -356,6 +362,7 @@ def render_admin_operator_workspace(user_info: dict):
                 with cs2:
                     s_tkt = st.selectbox("Tingkat Kesulitan", TINGKAT_SOAL_OPTIONS)
                 s_tanya = st.text_area("Pertanyaan")
+                s_gambar = st.file_uploader("Upload Gambar Pertanyaan (Opsional: PNG/JPG/JPEG)", type=["png", "jpg", "jpeg"], key="add_soal_gambar")
                 ca, cb = st.columns(2)
                 with ca:
                     oa = st.text_input("Opsi A")
@@ -368,17 +375,19 @@ def render_admin_operator_workspace(user_info: dict):
                 s_bobot = st.text_input("Bobot_nilai", value="5", help="TWK/TIU/SKB: 5 | TKP: A:5,B:4,C:3,D:2,E:1")
                 s_penjelasan = st.text_area("Penjelasan Jawaban Benar")
                 if st.form_submit_button("Simpan Soal", type="primary") and s_tanya:
+                    from database import save_question_image
+                    img_saved = save_question_image(s_gambar) if s_gambar is not None else ""
                     c = get_connection()
                     c.execute(
-                        "INSERT INTO bank_soal (pilihan_paket, kategori, tingkat_kesulitan, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci, bobot_nilai, penjelasan) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                        (s_pkt, s_kat, s_tkt, s_tanya, oa, ob, oc, od, oe, kunci, s_bobot.strip() or "5", s_penjelasan),
+                        "INSERT INTO bank_soal (pilihan_paket, kategori, tingkat_kesulitan, pertanyaan, gambar_pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci, bobot_nilai, penjelasan) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (s_pkt, s_kat, s_tkt, s_tanya, img_saved, oa, ob, oc, od, oe, kunci, s_bobot.strip() or "5", s_penjelasan),
                     )
                     commit_and_close(c)
-                    st.success("Soal, bobot nilai & penjelasan berhasil disimpan ke database!")
+                    st.success("Soal, gambar (jika ada), bobot nilai & penjelasan berhasil disimpan ke database!")
                     st.rerun()
 
         conn = get_connection()
-        df_soal = pd.read_sql_query("SELECT id, pilihan_paket, kategori, tingkat_kesulitan, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci, bobot_nilai, penjelasan FROM bank_soal ORDER BY id DESC", conn)
+        df_soal = pd.read_sql_query("SELECT id, pilihan_paket, kategori, tingkat_kesulitan, pertanyaan, gambar_pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci, bobot_nilai, penjelasan FROM bank_soal ORDER BY id DESC", conn)
         conn.close()
         q, f_tkt = render_search_filter_bar("soal", "Filter Tingkat Kesulitan", TINGKAT_SOAL_OPTIONS)
         if q:
@@ -412,6 +421,10 @@ def render_admin_operator_workspace(user_info: dict):
                         index=TINGKAT_SOAL_OPTIONS.index(cur_tkt) if cur_tkt in TINGKAT_SOAL_OPTIONS else 0,
                     )
                 e_tanya = st.text_area("Pertanyaan", value=row.get("pertanyaan", ""))
+                e_gambar = st.file_uploader("Upload Gambar Pertanyaan Baru (Opsional)", type=["png", "jpg", "jpeg"], key=f"edit_soal_gambar_{row['id']}")
+                cur_gambar = str(row.get("gambar_pertanyaan") or "").strip()
+                if cur_gambar:
+                    st.caption(f"🖼️ Gambar saat ini: `{cur_gambar}`")
                 eca, ecb = st.columns(2)
                 with eca:
                     e_oa = st.text_input("Opsi A", value=row.get("opsi_a", ""))
@@ -430,14 +443,17 @@ def render_admin_operator_workspace(user_info: dict):
                 e_bobot = st.text_input("Bobot_nilai", value=str(row.get("bobot_nilai", "5")))
                 e_penjelasan = st.text_area("Penjelasan Jawaban Benar", value=row.get("penjelasan", ""))
                 if st.form_submit_button("💾 Simpan Perubahan Soal", type="primary"):
+                    from database import save_question_image
+                    img_final = save_question_image(e_gambar) if e_gambar is not None else cur_gambar
                     c = get_connection()
                     c.execute(
-                        "UPDATE bank_soal SET pilihan_paket=?, kategori=?, tingkat_kesulitan=?, pertanyaan=?, opsi_a=?, opsi_b=?, opsi_c=?, opsi_d=?, opsi_e=?, kunci=?, bobot_nilai=?, penjelasan=? WHERE id=?",
+                        "UPDATE bank_soal SET pilihan_paket=?, kategori=?, tingkat_kesulitan=?, pertanyaan=?, gambar_pertanyaan=?, opsi_a=?, opsi_b=?, opsi_c=?, opsi_d=?, opsi_e=?, kunci=?, bobot_nilai=?, penjelasan=? WHERE id=?",
                         (
                             e_pkt,
                             e_kat,
                             e_tkt,
                             e_tanya,
+                            img_final,
                             e_oa,
                             e_ob,
                             e_oc,
@@ -454,10 +470,7 @@ def render_admin_operator_workspace(user_info: dict):
                     st.success("Soal berhasil diperbarui dan tersimpan di database!")
                     st.rerun()
 
-        render_selectable_grid("soal", df_soal, "id", ["pilihan_paket", "kategori", "tingkat_kesulitan", "pertanyaan", "kunci", "bobot_nilai", "penjelasan"], "bank_soal", edit_soal)
-
-    # 4. BERITA & PENGUMUMAN
-    with t4:
+        render_selectable_grid("soal", df_soal, "id", ["pilihan_paket", "kategori", "tingkat_kesulitan", "pertanyaan", "gambar_pertanyaan", "kunci", "bobot_nilai", "penjelasan"], "bank_soal", edit_soal)
         st.subheader("📰 Berita & Pengumuman")
         with st.expander("➕ Tambah Berita / Pengumuman"):
             with st.form("form_add_berita"):
