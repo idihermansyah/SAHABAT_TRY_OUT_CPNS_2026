@@ -185,14 +185,35 @@ def render_cat_exam(
         analysis = st.session_state.get(analysis_key)
         if analysis is None:
             skor = {"TWK": 0, "TIU": 0, "TKP": 0}
+            detail_kat = {
+                "TWK": {"total": 0, "terjawab": 0, "benar": 0, "salah": 0, "kosong": 0},
+                "TIU": {"total": 0, "terjawab": 0, "benar": 0, "salah": 0, "kosong": 0},
+                "TKP": {"total": 0, "terjawab": 0, "benar": 0, "salah": 0, "kosong": 0},
+            }
             for i_q, item in enumerate(questions):
+                kat = item.get("kategori", "TWK").upper()
+                if kat not in skor:
+                    kat = "TWK"
+                detail_kat[kat]["total"] += 1
                 ans_text = st.session_state[ans_key].get(i_q, "")
                 letter = ans_text.split(".", 1)[0].strip() if ans_text else ""
                 if letter:
+                    detail_kat[kat]["terjawab"] += 1
                     pts = _parse_bobot(item.get("bobot_nilai", "5"), letter, item.get("kunci", "A"))
-                    kat = item.get("kategori", "TWK").upper()
-                    if kat in skor:
-                        skor[kat] += pts
+                    skor[kat] += pts
+                    if kat == "TKP":
+                        if pts == 5:
+                            detail_kat[kat]["benar"] += 1
+                        else:
+                            detail_kat[kat]["salah"] += 1
+                    else:
+                        if letter.upper() == str(item.get("kunci", "A")).strip().upper():
+                            detail_kat[kat]["benar"] += 1
+                        else:
+                            detail_kat[kat]["salah"] += 1
+                else:
+                    detail_kat[kat]["kosong"] += 1
+
             total = sum(skor.values())
             lulus = (
                 skor["TWK"] >= SKD_CONFIG["TWK"]["passing_grade"]
@@ -200,19 +221,57 @@ def render_cat_exam(
                 and skor["TKP"] >= SKD_CONFIG["TKP"]["passing_grade"]
             )
             status_str = "LULUS PG" if lulus else "BELUM LULUS PG"
-            analysis = {"skor": skor, "total": total, "status": status_str}
+            analysis = {"skor": skor, "total": total, "status": status_str, "detail_kat": detail_kat}
             st.session_state[analysis_key] = analysis
             if user_id:
                 save_exam_result(user_id, kode_paket, skor["TWK"], skor["TIU"], skor["TKP"], total, status_str)
 
-        st.success(f"🏁 Ujian Selesai! Total Skor: **{analysis['total']}** — Status: **{analysis['status']}**")
+        st.success(f"🏁 Ujian Selesai & Seluruh Soal Terkunci! Total Skor: **{analysis['total']}** — Status: **{analysis['status']}**")
         mc1, mc2, mc3, mc4 = st.columns(4)
-        mc1.metric("TWK", analysis["skor"]["TWK"], f"PG {SKD_CONFIG['TWK']['passing_grade']}")
-        mc2.metric("TIU", analysis["skor"]["TIU"], f"PG {SKD_CONFIG['TIU']['passing_grade']}")
-        mc3.metric("TKP", analysis["skor"]["TKP"], f"PG {SKD_CONFIG['TKP']['passing_grade']}")
+        mc1.metric("TWK", analysis["skor"]["TWK"], f"PG {SKD_CONFIG['TWK']['passing_grade']} ({analysis['skor']['TWK'] - SKD_CONFIG['TWK']['passing_grade']:+d})")
+        mc2.metric("TIU", analysis["skor"]["TIU"], f"PG {SKD_CONFIG['TIU']['passing_grade']} ({analysis['skor']['TIU'] - SKD_CONFIG['TIU']['passing_grade']:+d})")
+        mc3.metric("TKP", analysis["skor"]["TKP"], f"PG {SKD_CONFIG['TKP']['passing_grade']} ({analysis['skor']['TKP'] - SKD_CONFIG['TKP']['passing_grade']:+d})")
         mc4.metric("Total Skor", analysis["total"], analysis["status"])
 
         st.bar_chart({"Skor Anda": analysis["skor"], "Passing Grade": {"TWK": 65, "TIU": 80, "TKP": 166}})
+
+        # ================= ANALISIS AKADEMIK MENDALAM & TERSTRUKTUR =================
+        st.markdown("### 📊 Analisis Akademik Mendalam & Target Pembelajaran Selanjutnya")
+        detail_kat = analysis.get("detail_kat", {})
+        rekomendasi = []
+        rows_analis = []
+        for kat in ["TWK", "TIU", "TKP"]:
+            pg = SKD_CONFIG[kat]["passing_grade"]
+            maks = SKD_CONFIG[kat]["skor_maks"]
+            s_val = analysis["skor"][kat]
+            gap = s_val - pg
+            pct_maks = round((s_val / maks) * 100, 1) if maks else 0.0
+            d = detail_kat.get(kat, {"total": 0, "terjawab": 0, "benar": 0, "salah": 0, "kosong": 0})
+            akurasi = round((d["benar"] / d["total"]) * 100, 1) if d["total"] else 0.0
+            status_kat = "Memenuhi PG ✅" if gap >= 0 else "Belum Memenuhi PG ⚠️"
+            rows_analis.append({
+                "Subtes": kat,
+                "Skor": s_val,
+                "PG": pg,
+                "Gap vs PG": f"{gap:+d}",
+                "Ketercapaian Maks (%)": f"{pct_maks}%",
+                "Benar / Poin 5": d["benar"],
+                "Salah / Poin <5": d["salah"],
+                "Kosong": d["kosong"],
+                "Akurasi (%)": f"{akurasi}%",
+                "Status": status_kat,
+            })
+            if gap < 0:
+                rekomendasi.append(f"**Prioritas Tinggi ({kat}):** Defisit **{abs(gap)} poin** dari Passing Grade ({pg}). Fokuskan latihan pada konsep inti & soal FR {kat} minimal 30 menit/hari.")
+            elif gap < 15:
+                rekomendasi.append(f"**Penguatan ({kat}):** Sudah melampaui PG (+{gap} poin), namun perlu ditingkatkan minimal +15 s.d. +25 poin agar aman di perankingan 3x formasi.")
+            else:
+                rekomendasi.append(f"**Pertahankan ({kat}):** Performa sangat baik (+{gap} poin di atas PG). Lanjutkan simulasi rutin untuk menjaga konsistensi waktu & ketelitian.")
+
+        st.dataframe(rows_analis, use_container_width=True)
+        st.markdown("#### 🎯 Rekomendasi Target Pembelajaran Selanjutnya")
+        for r_txt in rekomendasi:
+            st.info(r_txt)
 
         with st.expander("📖 Pembahasan & Penjelasan Jawaban Benar"):
             for i_p, item in enumerate(questions):
