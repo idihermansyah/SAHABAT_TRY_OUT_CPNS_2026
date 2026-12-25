@@ -230,9 +230,18 @@ else:
     jml_selesai = conn.execute("SELECT COUNT(*) FROM riwayat_ujian").fetchone()[0]
     jml_member = conn.execute("SELECT COUNT(*) FROM users WHERE role='Member'").fetchone()[0]
     jml_soal = conn.execute("SELECT COUNT(*) FROM bank_soal").fetchone()[0]
-    df_berita = pd.read_sql_query("SELECT judul, isi, created_at FROM berita_pengumuman WHERE tipe='Berita' ORDER BY id DESC LIMIT 5", conn)
-    df_pengumuman = pd.read_sql_query("SELECT judul, isi, created_at FROM berita_pengumuman WHERE tipe='Pengumuman' ORDER BY id DESC LIMIT 5", conn)
-    df_paket = pd.read_sql_query("SELECT nama_paket, tingkat_kesulitan, jumlah_tryout, jumlah_soal, durasi_menit, harga, deskripsi FROM paket_tryout WHERE aktif=1", conn)
+    try:
+        df_berita = pd.read_sql_query("SELECT judul, isi, created_at FROM berita_pengumuman WHERE tipe='Berita' ORDER BY id DESC LIMIT 5", conn)
+    except Exception:
+        df_berita = pd.DataFrame()
+    try:
+        df_pengumuman = pd.read_sql_query("SELECT judul, isi, created_at FROM berita_pengumuman WHERE tipe='Pengumuman' ORDER BY id DESC LIMIT 5", conn)
+    except Exception:
+        df_pengumuman = pd.DataFrame()
+    try:
+        df_paket = pd.read_sql_query("SELECT nama_paket, tingkat_kesulitan, jumlah_tryout, jumlah_soal, durasi_menit, harga, deskripsi FROM paket_tryout WHERE aktif=1", conn)
+    except Exception:
+        df_paket = pd.DataFrame()
     conn.close()
 
     m1, m2, m3 = st.columns(3)

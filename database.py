@@ -41,12 +41,40 @@ def _safe_add_column(conn: sqlite3.Connection, table: str, column: str, definiti
         pass
 
 
+def _ensure_table_schema(conn: sqlite3.Connection, table: str, create_sql: str, required_cols: Dict[str, str]) -> None:
+    """Memastikan tabel ada dan seluruh kolom wajib tersedia pada database lama."""
+    conn.execute(create_sql)
+    existing_cols = {row[1] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+    for col, col_def in required_cols.items():
+        if col not in existing_cols:
+            try:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {col_def}")
+            except sqlite3.OperationalError:
+                pass
+
+
+def safe_read_sql(query: str, conn: sqlite3.Connection, params=None):
+    """Membaca query SQL ke DataFrame pandas secara aman tanpa crash OperationalError."""
+    import pandas as pd
+    try:
+        return pd.read_sql_query(query, conn, params=params)
+    except Exception:
+        try:
+            init_db()
+            return pd.read_sql_query(query, conn, params=params)
+        except Exception:
+            return pd.DataFrame()
+
+
 def init_db() -> None:
     """Inisialisasi seluruh tabel, migrasi skema lama, dan auto-sinkron Admin default."""
     conn = get_db_connection()
 
     # 1. Tabel Users (Member, Operator, Admin)
-    conn.execute("""
+    _ensure_table_schema(
+        conn,
+        "users",
+        """
         CREATE TABLE IF NOT EXISTS users (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             nama TEXT NOT NULL,
@@ -59,15 +87,22 @@ def init_db() -> None:
             otp_code TEXT DEFAULT '',
             created_at TEXT DEFAULT CURRENT_TIMESTAMP
         )
-    """)
-    _safe_add_column(conn, "users", "no_wa", "TEXT DEFAULT ''")
-    _safe_add_column(conn, "users", "paket_pilihan", "TEXT DEFAULT 'Basic / Standard'")
-    _safe_add_column(conn, "users", "status_verifikasi", "TEXT DEFAULT 'Menunggu Verifikasi'")
-    _safe_add_column(conn, "users", "otp_code", "TEXT DEFAULT ''")
-    _safe_add_column(conn, "users", "created_at", "TEXT DEFAULT CURRENT_TIMESTAMP")
+        """,
+        {
+            "no_wa": "TEXT DEFAULT ''",
+            "role": "TEXT DEFAULT 'Member'",
+            "paket_pilihan": "TEXT DEFAULT 'Basic / Standard'",
+            "status_verifikasi": "TEXT DEFAULT 'Menunggu Verifikasi'",
+            "otp_code": "TEXT DEFAULT ''",
+            "created_at": "TEXT DEFAULT CURRENT_TIMESTAMP",
+        },
+    )
 
     # 2. Tabel Paket Try Out
-    conn.execute("""
+    _ensure_table_schema(
+        conn,
+        "paket_tryout",
+        """
         CREATE TABLE IF NOT EXISTS paket_tryout (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             kode_paket TEXT UNIQUE NOT NULL,
@@ -80,134 +115,23 @@ def init_db() -> None:
             deskripsi TEXT DEFAULT '',
             aktif INTEGER DEFAULT 1
         )
-    """)
-    _safe_add_column(conn, "paket_tryout", "tingkat_kesulitan", "TEXT DEFAULT 'Basic / Standard'")
-    _safe_add_column(conn, "paket_tryout", "jumlah_tryout", "INTEGER DEFAULT 1")
-    _safe_add_column(conn, "paket_tryout", "jumlah_soal", "INTEGER DEFAULT 110")
-    _safe_add_column(conn, "paket_tryout", "durasi_menit", "INTEGER DEFAULT 100")
-    _safe_add_column(conn, "paket_tryout", "deskripsi", "TEXT DEFAULT ''")
-    _safe_add_column(conn, "paket_tryout", "aktif", "INTEGER DEFAULT 1")
-
-    # 3. Tabel Multi-Paket Aktif Member
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS member_paket_aktif (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id INTEGER NOT NULL,
-            paket_id INTEGER NOT NULL,
-            kuota_total INTEGER DEFAULT 1,
-            kuota_terpakai INTEGER DEFAULT 0,
-            status TEXT DEFAULT 'Aktif',
-            activated_at TEXT DEFAULT CURRENT_TIMESTAMP,
-            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-            FOREIGN KEY (paket_id) REFERENCES paket_tryout(id) ON DELETE CASCADE
-        )
-    """)
-
-    # 4. Tabel Pesanan / Pembelian Paket Baru
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS pesanan_paket (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id INTEGER NOT NULL,
-            paket_id INTEGER NOT NULL,
-            nominal INTEGER DEFAULT 0,
-            metode_bayar TEXT DEFAULT 'Transfer BRI/BSI',
-            catatan TEXT DEFAULT '',
-            status TEXT DEFAULT 'Menunggu Verifikasi',
-            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-            FOREIGN KEY (paket_id) REFERENCES paket_tryout(id) ON DELETE CASCADE
-        )
-    """)
-
-    # 5. Tabel Bank Soal Media (BLOB Permanen)
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS bank_soal_media (
-            media_id TEXT PRIMARY KEY,
-            filename TEXT DEFAULT '',
-            mime_type TEXT DEFAULT 'image/png',
-            data BLOB NOT NULL,
-            created_at TEXT DEFAULT CURRENT_TIMESTAMP
-        )
-    """)
-
-    # 6. Tabel Bank Soal
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS bank_soal (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            kategori TEXT NOT NULL,
-            tingkat_kesulitan TEXT DEFAULT 'Basic / Standard',
-            pertanyaan TEXT NOT NULL,
-            gambar_pertanyaan TEXT DEFAULT '',
-            opsi_a TEXT NOT NULL,
-            opsi_b TEXT NOT NULL,
-            opsi_c TEXT NOT NULL,
-            opsi_d TEXT NOT NULL,
-            opsi_e TEXT NOT NULL,
-            gambar_a TEXT DEFAULT '',
-            gambar_b TEXT DEFAULT '',
-            gambar_c TEXT DEFAULT '',
-            gambar_d TEXT DEFAULT '',
-            gambar_e TEXT DEFAULT '',
-            kunci_jawaban TEXT DEFAULT 'A',
-            skor_a INTEGER DEFAULT 0,
-            skor_b INTEGER DEFAULT 0,
-            skor_c INTEGER DEFAULT 0,
-            skor_d INTEGER DEFAULT 0,
-            skor_e INTEGER DEFAULT 0,
-            pembahasan TEXT DEFAULT '',
-            gambar_pembahasan TEXT DEFAULT '',
-            created_at TEXT DEFAULT CURRENT_TIMESTAMP
-        )
-    """)
-    _safe_add_column(conn, "bank_soal", "tingkat_kesulitan", "TEXT DEFAULT 'Basic / Standard'")
-    _safe_add_column(conn, "bank_soal", "gambar_pertanyaan", "TEXT DEFAULT ''")
-    _safe_add_column(conn, "bank_soal", "gambar_a", "TEXT DEFAULT ''")
-    _safe_add_column(conn, "bank_soal", "gambar_b", "TEXT DEFAULT ''")
-    _safe_add_column(conn, "bank_soal", "gambar_c", "TEXT DEFAULT ''")
-    _safe_add_column(conn, "bank_soal", "gambar_d", "TEXT DEFAULT ''")
-    _safe_add_column(conn, "bank_soal", "gambar_e", "TEXT DEFAULT ''")
-    _safe_add_column(conn, "bank_soal", "kunci_jawaban", "TEXT DEFAULT 'A'")
-    _safe_add_column(conn, "bank_soal", "skor_a", "INTEGER DEFAULT 0")
-    _safe_add_column(conn, "bank_soal", "skor_b", "INTEGER DEFAULT 0")
-    _safe_add_column(conn, "bank_soal", "skor_c", "INTEGER DEFAULT 0")
-    _safe_add_column(conn, "bank_soal", "skor_d", "INTEGER DEFAULT 0")
-    _safe_add_column(conn, "bank_soal", "skor_e", "INTEGER DEFAULT 0")
-    _safe_add_column(conn, "bank_soal", "pembahasan", "TEXT DEFAULT ''")
-    _safe_add_column(conn, "bank_soal", "gambar_pembahasan", "TEXT DEFAULT ''")
-    _safe_add_column(conn, "bank_soal", "created_at", "TEXT DEFAULT CURRENT_TIMESTAMP")
-
-    # 7. Tabel Riwayat Ujian
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS riwayat_ujian (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id INTEGER NOT NULL,
-            paket_nama TEXT DEFAULT 'Simulasi SKD',
-            tingkat_kesulitan TEXT DEFAULT 'Basic / Standard',
-            skor_twk INTEGER DEFAULT 0,
-            skor_tiu INTEGER DEFAULT 0,
-            skor_tkp INTEGER DEFAULT 0,
-            skor_total INTEGER DEFAULT 0,
-            status_lulus TEXT DEFAULT 'Belum Lulus PG',
-            durasi_detik INTEGER DEFAULT 0,
-            detail_json TEXT DEFAULT '{}',
-            created_at TEXT DEFAULT CURRENT_TIMESTAMP
-        )
-    """)
-    _safe_add_column(conn, "riwayat_ujian", "detail_json", "TEXT DEFAULT '{}'")
-    _safe_add_column(conn, "riwayat_ujian", "tingkat_kesulitan", "TEXT DEFAULT 'Basic / Standard'")
-
-    # 8. Tabel Riwayat Soal User (Anti-Duplikasi Antar Sesi)
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS riwayat_soal_user (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id INTEGER NOT NULL,
-            soal_id INTEGER NOT NULL,
-            used_at TEXT DEFAULT CURRENT_TIMESTAMP
-        )
-    """)
+        """,
+        {
+            "tingkat_kesulitan": "TEXT DEFAULT 'Basic / Standard'",
+            "jumlah_tryout": "INTEGER DEFAULT 1",
+            "jumlah_soal": "INTEGER DEFAULT 110",
+            "durasi_menit": "INTEGER DEFAULT 100",
+            "harga": "INTEGER DEFAULT 0",
+            "deskripsi": "TEXT DEFAULT ''",
+            "aktif": "INTEGER DEFAULT 1",
+        },
+    )
 
     # 9. Tabel Berita & Pengumuman
-    conn.execute("""
+    _ensure_table_schema(
+        conn,
+        "berita_pengumuman",
+        """
         CREATE TABLE IF NOT EXISTS berita_pengumuman (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             tipe TEXT DEFAULT 'Berita',
@@ -216,63 +140,34 @@ def init_db() -> None:
             status TEXT DEFAULT 'Publik',
             created_at TEXT DEFAULT CURRENT_TIMESTAMP
         )
-    """)
+        """,
+        {
+            "tipe": "TEXT DEFAULT 'Berita'",
+            "judul": "TEXT DEFAULT ''",
+            "isi": "TEXT DEFAULT ''",
+            "status": "TEXT DEFAULT 'Publik'",
+            "created_at": "TEXT DEFAULT CURRENT_TIMESTAMP",
+        },
+    )
 
     # 10. Tabel Data Induk Sistem
-    conn.execute("""
+    _ensure_table_schema(
+        conn,
+        "master_settings",
+        """
         CREATE TABLE IF NOT EXISTS master_settings (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             kunci TEXT UNIQUE NOT NULL,
             nilai TEXT NOT NULL,
             keterangan TEXT DEFAULT ''
         )
-    """)
-
-    # 11. Tabel Sesi Aktif Multi-Perangkat (Maksimal 2 Perangkat Bersamaan)
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS active_sessions (
-            token TEXT PRIMARY KEY,
-            user_id INTEGER NOT NULL,
-            device_info TEXT DEFAULT 'Web Browser',
-            last_seen TEXT NOT NULL,
-            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-        )
-    """)
-    _safe_add_column(conn, "active_sessions", "device_info", "TEXT DEFAULT 'Web Browser'")
-    _safe_add_column(conn, "active_sessions", "last_seen", "TEXT DEFAULT ''")
-
-    # Auto-Seed & Auto-Sinkron Password Admin Default
-    # CATATAN PEMELIHARAAN: Setelah berhasil login, Anda dapat menonaktifkan/mengomentari
-    # blok UPDATE di bawah ini apabila ingin mengganti password Admin secara permanen dari panel.
-    conn.execute(
-        """
-        INSERT OR IGNORE INTO users (nama, email, no_wa, password, role, paket_pilihan, status_verifikasi)
-        VALUES (?, ?, ?, ?, 'Admin', 'Semua Paket', 'Aktif')
         """,
-        (DEFAULT_ADMIN_NAME, DEFAULT_ADMIN_EMAIL.lower().strip(), PAYMENT_WA, DEFAULT_ADMIN_PASS.strip()),
+        {
+            "kunci": "TEXT DEFAULT ''",
+            "nilai": "TEXT DEFAULT ''",
+            "keterangan": "TEXT DEFAULT ''",
+        },
     )
-    conn.execute(
-        """
-        UPDATE users
-        SET password = ?, role = 'Admin', status_verifikasi = 'Aktif'
-        WHERE LOWER(TRIM(email)) = LOWER(TRIM(?))
-        """,
-        (DEFAULT_ADMIN_PASS.strip(), DEFAULT_ADMIN_EMAIL.lower().strip()),
-    )
-
-    # Seed Paket Try Out Default jika kosong
-    if conn.execute("SELECT COUNT(*) FROM paket_tryout").fetchone()[0] == 0:
-        conn.executemany(
-            """
-            INSERT INTO paket_tryout (kode_paket, nama_paket, tingkat_kesulitan, jumlah_tryout, jumlah_soal, durasi_menit, harga, deskripsi, aktif)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
-            """,
-            [
-                ("PKT-BASIC", "Paket Basic / Standard", "Basic / Standard", 3, 110, 100, 49000, "3x Try Out SKD CAT BKN Lengkap + Analisis Skor."),
-                ("PKT-INTER", "Paket Intermediate", "Intermediate", 5, 110, 100, 89000, "5x Try Out SKD Menengah + Pembahasan Mendalam."),
-                ("PKT-HOTS", "Paket Premium HOTS & FR", "HOTS & FR", 10, 110, 100, 149000, "10x Try Out HOTS & FR 2026 + Analisis Presisi."),
-            ],
-        )
 
     # Seed Master Settings jika kosong
     if conn.execute("SELECT COUNT(*) FROM master_settings").fetchone()[0] == 0:
