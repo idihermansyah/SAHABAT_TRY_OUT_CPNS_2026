@@ -210,7 +210,7 @@ else:
             if submit_login:
                 c_l = get_db_connection()
                 user_row = c_l.execute(
-                    "SELECT * FROM users WHERE LOWER(email)=LOWER(?) AND password=?",
+                    "SELECT * FROM users WHERE LOWER(TRIM(email))=LOWER(TRIM(?)) AND TRIM(password)=TRIM(?)",
                     (l_email.strip(), l_pass.strip()),
                 ).fetchone()
                 c_l.close()

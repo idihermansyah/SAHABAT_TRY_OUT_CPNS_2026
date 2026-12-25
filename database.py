@@ -268,7 +268,17 @@ def init_db():
         INSERT OR IGNORE INTO users (nama, email, no_wa, password, role, paket_pilihan, status_verifikasi)
         VALUES (?, ?, ?, ?, 'Admin', 'Admin Sistem', 'Terverifikasi')
         """,
-        (DEFAULT_ADMIN_NAME, DEFAULT_ADMIN_EMAIL.lower(), PAYMENT_WA, DEFAULT_ADMIN_PASS),
+        (DEFAULT_ADMIN_NAME, DEFAULT_ADMIN_EMAIL.lower().strip(), PAYMENT_WA, DEFAULT_ADMIN_PASS.strip()),
+    )
+
+    # Auto-Sinkron Password & Status Admin Default (mengatasi database lama)
+    conn.execute(
+        """
+        UPDATE users
+        SET password = ?, role = 'Admin', status_verifikasi = 'Terverifikasi'
+        WHERE LOWER(TRIM(email)) = LOWER(TRIM(?))
+        """,
+        (DEFAULT_ADMIN_PASS.strip(), DEFAULT_ADMIN_EMAIL.lower().strip()),
     )
 
     # Seed Master Settings Pembayaran Resmi
