@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 """Panel Admin & Operator: 6 Tab CRUD Seragam (Tambah, Edit, Hapus, Cari, Ceklis, Ceklis All, Hapus Semua)."""
 
-import io
 import pandas as pd
 import streamlit as st
 
@@ -17,7 +16,7 @@ def _render_crud_table(key_prefix: str, df: pd.DataFrame, id_col: str = "id"):
         mask = filtered.astype(str).apply(lambda r: r.str.contains(q, case=False, na=False).any(), axis=1)
         filtered = filtered[mask]
 
-    c1, c2 = st.columns([1, 5])
+    c1, _ = st.columns([1, 5])
     if c1.button("☑️ Ceklis All", key=f"{key_prefix}_check_all"):
         st.session_state[f"{key_prefix}_all"] = not st.session_state.get(f"{key_prefix}_all", False)
 
