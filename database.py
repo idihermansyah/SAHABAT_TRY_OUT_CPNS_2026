@@ -159,6 +159,22 @@ def init_db() -> None:
             created_at TEXT DEFAULT CURRENT_TIMESTAMP
         )
     """)
+    _safe_add_column(conn, "bank_soal", "tingkat_kesulitan", "TEXT DEFAULT 'Basic / Standard'")
+    _safe_add_column(conn, "bank_soal", "gambar_pertanyaan", "TEXT DEFAULT ''")
+    _safe_add_column(conn, "bank_soal", "gambar_a", "TEXT DEFAULT ''")
+    _safe_add_column(conn, "bank_soal", "gambar_b", "TEXT DEFAULT ''")
+    _safe_add_column(conn, "bank_soal", "gambar_c", "TEXT DEFAULT ''")
+    _safe_add_column(conn, "bank_soal", "gambar_d", "TEXT DEFAULT ''")
+    _safe_add_column(conn, "bank_soal", "gambar_e", "TEXT DEFAULT ''")
+    _safe_add_column(conn, "bank_soal", "kunci_jawaban", "TEXT DEFAULT 'A'")
+    _safe_add_column(conn, "bank_soal", "skor_a", "INTEGER DEFAULT 0")
+    _safe_add_column(conn, "bank_soal", "skor_b", "INTEGER DEFAULT 0")
+    _safe_add_column(conn, "bank_soal", "skor_c", "INTEGER DEFAULT 0")
+    _safe_add_column(conn, "bank_soal", "skor_d", "INTEGER DEFAULT 0")
+    _safe_add_column(conn, "bank_soal", "skor_e", "INTEGER DEFAULT 0")
+    _safe_add_column(conn, "bank_soal", "pembahasan", "TEXT DEFAULT ''")
+    _safe_add_column(conn, "bank_soal", "gambar_pembahasan", "TEXT DEFAULT ''")
+    _safe_add_column(conn, "bank_soal", "created_at", "TEXT DEFAULT CURRENT_TIMESTAMP")
 
     # 7. Tabel Riwayat Ujian
     conn.execute("""
