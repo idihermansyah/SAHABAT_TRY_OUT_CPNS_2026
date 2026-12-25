@@ -1,67 +1,74 @@
-# config_regulasi.py
-# Identitas Visual, Regulasi Resmi SKD/SKB BKN, Pembayaran & Konstanta Sistem
+# config_regulasi.py — Konfigurasi Identitas, Regulasi BKN, & Pembayaran Resmi
 
 APP_TITLE = "Sahabat Try Out CPNS 2026"
 APP_SUBTITLE = "Platform Simulasi CAT BKN Multi-Role"
-APP_ICON = "🏛️"
 
-# Design Tokens — Plus Jakarta Sans & Inter
-COLOR_NAVY = "#0A192F"      # Primary Dark
-COLOR_INDIGO = "#4F46E5"    # Primary Accent
-COLOR_GOLD = "#F59E0B"      # Highlight / Gold Tier
-COLOR_TEAL = "#0D9488"      # Success / Verified
-COLOR_BG_LIGHT = "#F8FAFC"
-COLOR_TEXT_DARK = "#0F172A"
-COLOR_TEXT_MUTED = "#475569"
+# Palet Warna Resmi
+COLOR_NAVY = "#0A192F"
+COLOR_INDIGO = "#4F46E5"
+COLOR_GOLD = "#F59E0B"
+COLOR_TEAL = "#0D9488"
+COLOR_BG = "#F8FAFC"
 
-# Nilai Ambang Batas & Komposisi Resmi SKD BKN
-SKD_CONFIG = {
-    "TWK": {"jumlah": 30, "passing_grade": 65, "skor_maks": 150, "deskripsi": "Tes Wawasan Kebangsaan"},
-    "TIU": {"jumlah": 35, "passing_grade": 80, "skor_maks": 175, "deskripsi": "Tes Inteligensi Umum"},
-    "TKP": {"jumlah": 45, "passing_grade": 166, "skor_maks": 225, "deskripsi": "Tes Karakteristik Pribadi"},
-}
-TOTAL_SOAL_SKD = 110
-DURASI_MENIT_SKD = 100
-SKOR_MAKS_SKD = 550
-
-KETENTUAN_SKB = (
-    "Seleksi Kompetensi Bidang (SKB) dilaksanakan setelah peserta dinyatakan lulus SKD "
-    "dan masuk peringkat maksimal 3x jumlah kebutuhan jabatan. Bobot penilaian akhir: SKD 40% + SKB 60%."
-)
-
-TINGKAT_SOAL_OPTIONS = [
-    "Basic / Standard",
-    "Intermediate",
-    "HOTS & FR",
-]
-
-PILIHAN_PAKET_OPTIONS = [
-    "SKD",
-    "SKB",
-    "Bundling SKD + SKB",
-]
-
-LABEL_RUANG_OPTIONS = [
-    "Ruang Member Reguler",
-    "Ruang Member Premium",
-    "Ruang Member VIP / Gold",
-    "Simulasi Kilat Publik",
-]
-
-# Kontribusi Pengembangan Sistem & Verifikasi WA Resmi
-PAYMENT_WA_NUMBER = "0857-6822-9932"
-PAYMENT_WA_LINK = "https://wa.me/6285768229932"
-DEFAULT_PAYMENT_INFO = {
-    "PAYMENT_BANK_1": "BRI — 5733 0102 0163 535 a.n. Idi Hermansyah",
-    "PAYMENT_BANK_2": "BSI — 1171168879 a.n. Idi Hermansyah",
-    "PAYMENT_WA": PAYMENT_WA_NUMBER,
-    "PAYMENT_NOTE": (
-        "Pendaftaran Akun Member Premium & Gold sesuai paket pilihan WAJIB verifikasi "
-        "via WhatsApp Admin (0857-6822-9932) dengan melampirkan bukti kontribusi pengembangan sistem."
-    ),
-}
-
-# Kredensial Admin Utama
+# Akun Admin Default
 DEFAULT_ADMIN_EMAIL = "idihermansyah677@gmail.com"
 DEFAULT_ADMIN_PASS = "Ped2nncdba**"
 DEFAULT_ADMIN_NAME = "Idi Hermansyah (Admin Utama)"
+
+# Info Pembayaran & Verifikasi WA Resmi
+PAYMENT_WA = "0857-6822-9932"
+PAYMENT_WA_LINK = "https://wa.me/6285768229932"
+DEFAULT_BANK_1 = "BRI 5733 0102 0163 535 a.n. Idi Hermansyah"
+DEFAULT_BANK_2 = "BSI 1171168879 a.n. Idi Hermansyah"
+
+# Komposisi & Nilai Ambang Batas Resmi SKD BKN
+SKD_CONFIG = {
+    "TWK": {"jumlah": 30, "pg": 65, "maks": 150, "label": "Tes Wawasan Kebangsaan"},
+    "TIU": {"jumlah": 35, "pg": 80, "maks": 175, "label": "Tes Intelegensia Umum"},
+    "TKP": {"jumlah": 45, "pg": 166, "maks": 225, "label": "Tes Karakteristik Pribadi"},
+}
+TOTAL_SOAL_SKD = 110
+TOTAL_MAKS_SKD = 550
+DURASI_SKD_MENIT = 100
+
+KETENTUAN_SKB = (
+    "ℹ️ **Ketentuan SKD & SKB CPNS 2026**: Peserta wajib memenuhi Nilai Ambang Batas "
+    "(TWK 65, TIU 80, TKP 166) untuk melaju ke tahap Seleksi Kompetensi Bidang (SKB). "
+    "Daftar Akun Member Premium & Gold wajib verifikasi via WhatsApp "
+    f"**{PAYMENT_WA}** setelah melakukan kontribusi pengembangan sistem."
+)
+
+TINGKAT_SOAL_OPTIONS = ["Basic / Standard", "Intermediate", "HOTS & FR"]
+PILIHAN_PAKET_OPTIONS = [
+    "Paket Gratis",
+    "Paket Basic",
+    "Paket Intermediate",
+    "Paket Premium",
+    "Paket Gold",
+]
+LABEL_RUANG_OPTIONS = [
+    "Ruang Try Out Member — SKD 110 Butir",
+    "Simulasi Kilat CAT SKD (10 Soal • 10 Menit)",
+]
+
+TEMPLATE_SOAL_COLUMNS = [
+    "Pilihan Paket",
+    "kategori",
+    "tingkat_kesulitan",
+    "pertanyaan",
+    "Upload_Gambar_Pertanyaan",
+    "opsi_a",
+    "Gambar_opsi_a",
+    "opsi_b",
+    "Gambar_opsi_b",
+    "opsi_c",
+    "Gambar_opsi_c",
+    "opsi_d",
+    "Gambar_opsi_d",
+    "opsi_e",
+    "Gambar_opsi_e",
+    "kunci",
+    "Bobot_nilai",
+    "penjelasan",
+    "Gambar_opsi_penjelasan",
+]

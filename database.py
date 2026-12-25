@@ -1,182 +1,132 @@
-# database.py
-# SQLite WAL Mode — Seluruh Data & Gambar Tersimpan Permanen di Database
+# database.py — SQLite WAL Mode, Media BLOB, Multi-Paket, & 2-Device Limit
 
 import os
 import uuid
-import time
-import random
 import sqlite3
-import hashlib
+import random
+from datetime import datetime, timedelta
+from typing import Optional, List, Dict, Tuple
+
 from config_regulasi import (
     DEFAULT_ADMIN_EMAIL,
     DEFAULT_ADMIN_PASS,
     DEFAULT_ADMIN_NAME,
-    DEFAULT_PAYMENT_INFO,
+    PAYMENT_WA,
+    DEFAULT_BANK_1,
+    DEFAULT_BANK_2,
 )
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = os.path.join(BASE_DIR, "sahabat_cpns_2026.db")
-UPLOAD_DIR = os.path.join(BASE_DIR, "uploads_soal")
+DB_PATH = os.environ.get("SAHABAT_CPNS_DB", "sahabat_cpns_2026.db")
+UPLOAD_DIR = os.environ.get("SAHABAT_CPNS_UPLOAD", "uploads_soal")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 
-def get_connection():
-    conn = sqlite3.connect(DB_PATH, timeout=30, check_same_thread=False)
+def get_db_connection() -> sqlite3.Connection:
+    conn = sqlite3.connect(DB_PATH, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL;")
     conn.execute("PRAGMA foreign_keys=ON;")
     return conn
 
 
-def commit_and_close(conn):
-    try:
-        conn.commit()
-    finally:
-        conn.close()
+def commit_and_close(conn: sqlite3.Connection):
+    conn.commit()
+    conn.close()
 
 
-def hash_password(password: str) -> str:
-    return hashlib.sha256(str(password).encode("utf-8")).hexdigest()
-
-
-def save_question_image(uploaded_file) -> str:
-    """
-    Menyimpan gambar ke folder uploads_soal/ SEKALIGUS menyimpannya sebagai BLOB
-    di tabel SQLite bank_soal_media agar tidak pernah hilang saat redeploy/update.
-    Mengembalikan kunci media dalam format: dbmedia://<media_id>
-    """
-    if uploaded_file is None:
-        return ""
-    raw_bytes = bytes(uploaded_file.getbuffer())
-    ext = os.path.splitext(uploaded_file.name)[1].lower() or ".png"
-    media_id = f"soal_{uuid.uuid4().hex[:12]}{ext}"
-    mime = getattr(uploaded_file, "type", None) or "image/png"
-
-    # Backup fisik di folder lokal
-    try:
-        os.makedirs(UPLOAD_DIR, exist_ok=True)
-        with open(os.path.join(UPLOAD_DIR, media_id), "wb") as f:
-            f.write(raw_bytes)
-    except Exception:
-        pass
-
-    # Simpan permanen sebagai BLOB di SQLite
-    conn = get_connection()
-    conn.execute(
-        """
-        INSERT OR REPLACE INTO bank_soal_media (media_id, filename, mime_type, data_blob)
-        VALUES (?, ?, ?, ?)
-        """,
-        (media_id, uploaded_file.name, mime, raw_bytes),
-    )
-    commit_and_close(conn)
-    return f"dbmedia://{media_id}"
-
-
-def load_question_image(path_str: str):
-    """Membaca gambar dari database BLOB (dbmedia://), file lokal, maupun URL."""
-    if not path_str:
-        return None
-    s = str(path_str).strip()
-    if s.startswith("http://") or s.startswith("https://"):
-        return s
-    if s.startswith("dbmedia://"):
-        media_id = s.replace("dbmedia://", "", 1).strip()
-        conn = get_connection()
-        row = conn.execute(
-            "SELECT data_blob FROM bank_soal_media WHERE media_id=?", (media_id,)
-        ).fetchone()
-        conn.close()
-        if row and row["data_blob"]:
-            return bytes(row["data_blob"])
-        # Fallback ke file lokal bila ada
-        fallback = os.path.join(UPLOAD_DIR, media_id)
-        return fallback if os.path.exists(fallback) else None
-    full_path = s if os.path.isabs(s) else os.path.join(BASE_DIR, s)
-    return full_path if os.path.exists(full_path) else None
+def _safe_add_column(conn: sqlite3.Connection, table: str, col: str, col_def: str):
+    cols = [r["name"] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()]
+    if col not in cols:
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {col_def}")
 
 
 def init_db():
-    conn = get_connection()
-    cur = conn.cursor()
+    conn = get_db_connection()
 
-    # 1. Users (Member, Operator, Admin)
-    cur.execute("""
+    # 1. Users (Admin, Operator, Member)
+    conn.execute("""
         CREATE TABLE IF NOT EXISTS users (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            nama_lengkap TEXT NOT NULL,
+            nama TEXT NOT NULL,
             email TEXT UNIQUE NOT NULL,
             no_wa TEXT DEFAULT '',
             password TEXT NOT NULL,
             role TEXT DEFAULT 'Member',
-            status_akun TEXT DEFAULT 'Menunggu Verifikasi',
-            kode_paket_terpilih TEXT DEFAULT 'SKD-BASIC',
+            paket_pilihan TEXT DEFAULT 'Paket Gratis',
+            status_verifikasi TEXT DEFAULT 'Menunggu Verifikasi',
             otp_code TEXT DEFAULT '',
-            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            created_at TEXT DEFAULT (datetime('now', 'localtime'))
         )
     """)
 
     # 2. Paket Try Out
-    cur.execute("""
+    conn.execute("""
         CREATE TABLE IF NOT EXISTS paket_tryout (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             kode_paket TEXT UNIQUE NOT NULL,
             nama_paket TEXT NOT NULL,
+            label_ruang TEXT DEFAULT 'Ruang Try Out Member — SKD 110 Butir',
             tingkat_kesulitan TEXT DEFAULT 'Basic / Standard',
-            label_ruang TEXT DEFAULT 'Ruang Member Reguler',
-            jumlah_tryout INTEGER DEFAULT 3,
+            jumlah_tryout INTEGER DEFAULT 1,
             jumlah_soal INTEGER DEFAULT 110,
             durasi_menit INTEGER DEFAULT 100,
             harga INTEGER DEFAULT 0,
             deskripsi TEXT DEFAULT '',
-            aktif INTEGER DEFAULT 1
+            status_aktif INTEGER DEFAULT 1
         )
     """)
 
-    # 3. Multi-Paket Aktif Member (Tanpa Menghapus Paket Lama)
-    cur.execute("""
+    # 3. Member Paket Aktif (Multi-Paket tanpa menghapus paket lama)
+    conn.execute("""
         CREATE TABLE IF NOT EXISTS member_paket_aktif (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id INTEGER NOT NULL,
-            kode_paket TEXT NOT NULL,
-            activated_at TEXT DEFAULT CURRENT_TIMESTAMP,
-            UNIQUE(user_id, kode_paket)
+            nama_paket TEXT NOT NULL,
+            tingkat_kesulitan TEXT DEFAULT 'Basic / Standard',
+            kuota_tryout INTEGER DEFAULT 1,
+            terpakai INTEGER DEFAULT 0,
+            durasi_menit INTEGER DEFAULT 100,
+            jumlah_soal INTEGER DEFAULT 110,
+            status TEXT DEFAULT 'Aktif',
+            aktif_sejak TEXT DEFAULT (datetime('now', 'localtime')),
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
         )
     """)
 
-    # 4. Pesanan Pembelian / Upgrade Paket
-    cur.execute("""
+    # 4. Pesanan Paket Baru (Upgrade / Tambah Paket oleh Member)
+    conn.execute("""
         CREATE TABLE IF NOT EXISTS pesanan_paket (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id INTEGER NOT NULL,
-            nama_member TEXT DEFAULT '',
-            email_member TEXT DEFAULT '',
-            kode_paket TEXT NOT NULL,
+            nama_member TEXT NOT NULL,
+            email_member TEXT NOT NULL,
+            nama_paket TEXT NOT NULL,
             harga INTEGER DEFAULT 0,
-            catatan TEXT DEFAULT '',
+            metode_bayar TEXT DEFAULT 'Transfer Bank',
+            bukti_ref TEXT DEFAULT '',
             status TEXT DEFAULT 'Menunggu Verifikasi',
-            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            created_at TEXT DEFAULT (datetime('now', 'localtime'))
         )
     """)
 
-    # 5. Bank Soal Lengkap dengan Gambar Pertanyaan, Opsi A-E & Penjelasan
-    cur.execute("""
+    # 5. Bank Soal (dengan dukungan gambar Pertanyaan, Opsi A-E, dan Penjelasan)
+    conn.execute("""
         CREATE TABLE IF NOT EXISTS bank_soal (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            pilihan_paket TEXT DEFAULT 'SKD',
-            kategori TEXT DEFAULT 'TWK',
+            pilihan_paket TEXT DEFAULT 'Semua Paket',
+            kategori TEXT NOT NULL,
             tingkat_kesulitan TEXT DEFAULT 'Basic / Standard',
             pertanyaan TEXT NOT NULL,
             gambar_pertanyaan TEXT DEFAULT '',
-            opsi_a TEXT NOT NULL,
+            opsi_a TEXT DEFAULT '',
             gambar_opsi_a TEXT DEFAULT '',
-            opsi_b TEXT NOT NULL,
+            opsi_b TEXT DEFAULT '',
             gambar_opsi_b TEXT DEFAULT '',
-            opsi_c TEXT NOT NULL,
+            opsi_c TEXT DEFAULT '',
             gambar_opsi_c TEXT DEFAULT '',
-            opsi_d TEXT NOT NULL,
+            opsi_d TEXT DEFAULT '',
             gambar_opsi_d TEXT DEFAULT '',
-            opsi_e TEXT NOT NULL,
+            opsi_e TEXT DEFAULT '',
             gambar_opsi_e TEXT DEFAULT '',
             kunci TEXT DEFAULT 'A',
             bobot_nilai TEXT DEFAULT '5',
@@ -184,20 +134,7 @@ def init_db():
             gambar_penjelasan TEXT DEFAULT ''
         )
     """)
-
-    # 6. Media BLOB Gambar Bank Soal (100% Tersimpan dalam Database)
-    cur.execute("""
-        CREATE TABLE IF NOT EXISTS bank_soal_media (
-            media_id TEXT PRIMARY KEY,
-            filename TEXT DEFAULT '',
-            mime_type TEXT DEFAULT 'image/png',
-            data_blob BLOB NOT NULL,
-            uploaded_at TEXT DEFAULT CURRENT_TIMESTAMP
-        )
-    """)
-
-    # Migrasi aman kolom gambar jika database lama belum memilikinya
-    for _col_img in (
+    for c_img in [
         "gambar_pertanyaan",
         "gambar_opsi_a",
         "gambar_opsi_b",
@@ -205,407 +142,320 @@ def init_db():
         "gambar_opsi_d",
         "gambar_opsi_e",
         "gambar_penjelasan",
-    ):
-        try:
-            cur.execute(f"ALTER TABLE bank_soal ADD COLUMN {_col_img} TEXT DEFAULT ''")
-        except Exception:
-            pass
+    ]:
+        _safe_add_column(conn, "bank_soal", c_img, "TEXT DEFAULT ''")
+
+    # 6. Media BLOB Permanen (tidak pernah hilang saat redeploy/update)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS bank_soal_media (
+            id TEXT PRIMARY KEY,
+            filename TEXT NOT NULL,
+            mime_type TEXT DEFAULT 'image/png',
+            data BLOB NOT NULL,
+            created_at TEXT DEFAULT (datetime('now', 'localtime'))
+        )
+    """)
 
     # 7. Riwayat Soal User (Anti-Duplikasi Antar Sesi Try Out)
-    cur.execute("""
+    conn.execute("""
         CREATE TABLE IF NOT EXISTS riwayat_soal_user (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id INTEGER NOT NULL,
             soal_id INTEGER NOT NULL,
-            used_at TEXT DEFAULT CURRENT_TIMESTAMP
+            sesi_id TEXT DEFAULT '',
+            created_at TEXT DEFAULT (datetime('now', 'localtime'))
         )
     """)
 
-    # 8. Active Sessions (Maksimal 2 Perangkat Login Bersamaan)
-    cur.execute("""
-        CREATE TABLE IF NOT EXISTS active_sessions (
+    # 8. Riwayat Ujian (Skor & Hasil CAT)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS riwayat_ujian (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id INTEGER NOT NULL,
-            session_token TEXT UNIQUE NOT NULL,
-            device_info TEXT DEFAULT 'Web Browser',
-            last_active REAL NOT NULL
+            nama_peserta TEXT NOT NULL,
+            paket_label TEXT NOT NULL,
+            tingkat_kesulitan TEXT DEFAULT 'Basic / Standard',
+            skor_twk REAL DEFAULT 0,
+            skor_tiu REAL DEFAULT 0,
+            skor_tkp REAL DEFAULT 0,
+            skor_total REAL DEFAULT 0,
+            status_lulus TEXT DEFAULT 'BELUM LULUS',
+            benar_twk INTEGER DEFAULT 0,
+            salah_twk INTEGER DEFAULT 0,
+            kosong_twk INTEGER DEFAULT 0,
+            benar_tiu INTEGER DEFAULT 0,
+            salah_tiu INTEGER DEFAULT 0,
+            kosong_tiu INTEGER DEFAULT 0,
+            benar_tkp INTEGER DEFAULT 0,
+            kosong_tkp INTEGER DEFAULT 0,
+            selesai_at TEXT DEFAULT (datetime('now', 'localtime'))
         )
     """)
 
-    # 9. Berita & Pengumuman
-    cur.execute("""
+    # 9. Active Sessions (Pembatasan Login Maksimal 2 Perangkat Bersamaan)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS active_sessions (
+            token TEXT PRIMARY KEY,
+            user_id INTEGER NOT NULL,
+            device_info TEXT DEFAULT 'Web Browser',
+            last_seen TEXT NOT NULL,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )
+    """)
+
+    # 10. Berita & Pengumuman
+    conn.execute("""
         CREATE TABLE IF NOT EXISTS berita_pengumuman (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
+            kategori TEXT DEFAULT 'Berita',
             judul TEXT NOT NULL,
-            kategori TEXT DEFAULT 'Pengumuman Resmi',
             isi TEXT NOT NULL,
-            tanggal TEXT DEFAULT CURRENT_TIMESTAMP,
-            aktif INTEGER DEFAULT 1
+            status TEXT DEFAULT 'Aktif',
+            created_at TEXT DEFAULT (datetime('now', 'localtime'))
         )
     """)
 
-    # 10. Pembayaran & Verifikasi
-    cur.execute("""
+    # 11. Pembayaran & Verifikasi
+    conn.execute("""
         CREATE TABLE IF NOT EXISTS pembayaran_verifikasi (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            nama_bank TEXT NOT NULL,
-            no_rekening TEXT NOT NULL,
-            atas_nama TEXT NOT NULL,
-            aktif INTEGER DEFAULT 1
+            user_id INTEGER DEFAULT 0,
+            nama_pembayar TEXT NOT NULL,
+            email TEXT DEFAULT '',
+            paket TEXT DEFAULT '',
+            nominal INTEGER DEFAULT 0,
+            bank_tujuan TEXT DEFAULT 'BRI',
+            status TEXT DEFAULT 'Menunggu Verifikasi',
+            catatan TEXT DEFAULT '',
+            created_at TEXT DEFAULT (datetime('now', 'localtime'))
         )
     """)
 
-    # 11. Master Settings
-    cur.execute("""
+    # 12. Master Settings
+    conn.execute("""
         CREATE TABLE IF NOT EXISTS master_settings (
             setting_key TEXT PRIMARY KEY,
-            setting_value TEXT DEFAULT '',
+            setting_value TEXT NOT NULL,
             keterangan TEXT DEFAULT ''
         )
     """)
 
-    # 12. Riwayat Ujian
-    cur.execute("""
-        CREATE TABLE IF NOT EXISTS riwayat_ujian (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id INTEGER NOT NULL,
-            kode_paket TEXT DEFAULT 'SKD',
-            skor_twk INTEGER DEFAULT 0,
-            skor_tiu INTEGER DEFAULT 0,
-            skor_tkp INTEGER DEFAULT 0,
-            total_skor INTEGER DEFAULT 0,
-            status_lulus TEXT DEFAULT 'Belum Lulus',
-            waktu_ujian TEXT DEFAULT CURRENT_TIMESTAMP
-        )
-    """)
+    # Seed Admin Default
+    conn.execute(
+        """
+        INSERT OR IGNORE INTO users (nama, email, no_wa, password, role, paket_pilihan, status_verifikasi)
+        VALUES (?, ?, ?, ?, 'Admin', 'Admin Sistem', 'Terverifikasi')
+        """,
+        (DEFAULT_ADMIN_NAME, DEFAULT_ADMIN_EMAIL.lower(), PAYMENT_WA, DEFAULT_ADMIN_PASS),
+    )
 
-    # Seed Admin Utama
-    admin_exists = cur.execute(
-        "SELECT id FROM users WHERE LOWER(email) = LOWER(?)", (DEFAULT_ADMIN_EMAIL,)
-    ).fetchone()
-    if not admin_exists:
-        cur.execute(
-            """
-            INSERT INTO users (nama_lengkap, email, no_wa, password, role, status_akun, kode_paket_terpilih)
-            VALUES (?, ?, ?, ?, 'Admin', 'Terverifikasi', 'SKD-GOLD')
-            """,
-            (DEFAULT_ADMIN_NAME, DEFAULT_ADMIN_EMAIL, "0857-6822-9932", hash_password(DEFAULT_ADMIN_PASS)),
+    # Seed Master Settings Pembayaran Resmi
+    defaults = [
+        ("PAYMENT_BANK_1", DEFAULT_BANK_1, "Rekening Utama BRI"),
+        ("PAYMENT_BANK_2", DEFAULT_BANK_2, "Rekening Utama BSI"),
+        ("PAYMENT_WA", PAYMENT_WA, "Nomor WhatsApp Verifikasi Admin"),
+        ("MAX_DEVICES_PER_USER", "2", "Batas Login Perangkat Bersamaan"),
+    ]
+    for k, v, ket in defaults:
+        conn.execute(
+            "INSERT OR IGNORE INTO master_settings (setting_key, setting_value, keterangan) VALUES (?, ?, ?)",
+            (k, v, ket),
         )
 
-    # Seed Paket Try Out Default
-    if cur.execute("SELECT COUNT(*) FROM paket_tryout").fetchone()[0] == 0:
-        cur.executemany(
+    # Seed Paket Try Out Default jika kosong
+    if conn.execute("SELECT COUNT(*) FROM paket_tryout").fetchone()[0] == 0:
+        paket_seed = [
+            ("PKT-GRATIS", "Paket Gratis", "Ruang Try Out Member — SKD 110 Butir", "Basic / Standard", 1, 110, 100, 0, "Akses simulasi SKD dasar 1x."),
+            ("PKT-PREM", "Paket Premium", "Ruang Try Out Member — SKD 110 Butir", "Intermediate", 5, 110, 100, 75000, "5x Try Out SKD level Intermediate + Analisis."),
+            ("PKT-GOLD", "Paket Gold", "Ruang Try Out Member — SKD 110 Butir", "HOTS & FR", 10, 110, 100, 150000, "10x Try Out SKD level HOTS & FR + Pembahasan Lengkap."),
+        ]
+        conn.executemany(
             """
-            INSERT INTO paket_tryout (kode_paket, nama_paket, tingkat_kesulitan, label_ruang, jumlah_tryout, jumlah_soal, durasi_menit, harga, deskripsi)
+            INSERT INTO paket_tryout (kode_paket, nama_paket, label_ruang, tingkat_kesulitan, jumlah_tryout, jumlah_soal, durasi_menit, harga, deskripsi)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
+            paket_seed,
+        )
+
+    # Seed Berita Default jika kosong
+    if conn.execute("SELECT COUNT(*) FROM berita_pengumuman").fetchone()[0] == 0:
+        conn.executemany(
+            "INSERT INTO berita_pengumuman (kategori, judul, isi) VALUES (?, ?, ?)",
             [
-                ("SKD-BASIC", "Paket Basic / Standard", "Basic / Standard", "Ruang Member Reguler", 3, 110, 100, 49000, "3x Sesi Try Out SKD CAT BKN tingkat Basic / Standard."),
-                ("SKD-PREMIUM", "Paket Intermediate Premium", "Intermediate", "Ruang Member Premium", 7, 110, 100, 99000, "7x Sesi Try Out SKD CAT BKN tingkat Intermediate + Pembahasan Lengkap. Wajib Verifikasi WA."),
-                ("SKD-GOLD", "Paket Gold HOTS & FR", "HOTS & FR", "Ruang Member VIP / Gold", 15, 110, 100, 149000, "15x Sesi Try Out SKD CAT BKN tingkat HOTS & FR terbaru + Analisis Presisi. Wajib Verifikasi WA."),
+                ("Berita", "Pembukaan Simulasi Akbar SKD CPNS 2026", "Selamat datang di Sahabat Try Out CPNS 2026. Nikmati sistem CAT BKN terbaru dengan pengacakan soal otomatis."),
+                ("Pengumuman", "Prosedur Verifikasi Akun Member", "Member Paket Premium & Gold wajib melakukan konfirmasi transfer ke WhatsApp Admin 0857-6822-9932 untuk aktivasi akun."),
             ],
         )
 
-    # Seed Pembayaran & Rekening Resmi
-    for k, v in DEFAULT_PAYMENT_INFO.items():
-        cur.execute(
-            "INSERT OR REPLACE INTO master_settings (setting_key, setting_value, keterangan) VALUES (?, ?, ?)",
-            (k, v, "Informasi Kontribusi Pengembangan Sistem"),
-        )
-
-    if cur.execute("SELECT COUNT(*) FROM pembayaran_verifikasi").fetchone()[0] == 0:
-        cur.executemany(
-            "INSERT INTO pembayaran_verifikasi (nama_bank, no_rekening, atas_nama, aktif) VALUES (?, ?, ?, 1)",
-            [
-                ("BRI", "5733 0102 0163 535", "Idi Hermansyah"),
-                ("BSI", "1171168879", "Idi Hermansyah"),
-            ],
-        )
-
-    if cur.execute("SELECT COUNT(*) FROM berita_pengumuman").fetchone()[0] == 0:
-        cur.execute(
+    # Seed contoh Bank Soal minimal agar Simulasi Kilat langsung jalan
+    if conn.execute("SELECT COUNT(*) FROM bank_soal").fetchone()[0] == 0:
+        sample_q = []
+        for i in range(1, 5):
+            sample_q.append(("Semua Paket", "TWK", "Basic / Standard", f"Contoh soal TWK #{i}: Pancasila sebagai dasar negara Indonesia tercantum dalam Pembukaan UUD 1945 alinea ke...", "", "Pertama", "", "Kedua", "", "Ketiga", "", "Keempat", "", "Kelima", "", "D", "5", "Pancasila tercantum dalam alinea keempat Pembukaan UUD 1945.", ""))
+        for i in range(1, 4):
+            sample_q.append(("Semua Paket", "TIU", "Basic / Standard", f"Contoh soal TIU #{i}: Hasil dari {i * 12} + {i * 8} adalah...", "", str(i * 18), "", str(i * 20), "", str(i * 22), "", str(i * 24), "", str(i * 25), "", "B", "5", f"{i*12} + {i*8} = {i*20}.", ""))
+        for i in range(1, 4):
+            sample_q.append(("Semua Paket", "TKP", "Basic / Standard", f"Contoh soal TKP #{i}: Saat menghadapi rekan kerja yang kesulitan memahami sistem baru, sikap Anda adalah...", "", "Membiarkannya belajar sendiri", "", "Melaporkannya ke atasan", "", "Membantu menjelaskan dengan sabar", "", "Menyuruhnya membaca manual", "", "Menghindar agar tidak repot", "", "C", "A:2,B:1,C:5,D:3,E:1", "Membantu rekan kerja menunjukkan kolaborasi dan pelayanan yang baik (skor 5).", ""))
+        conn.executemany(
             """
-            INSERT INTO berita_pengumuman (judul, kategori, isi, aktif)
-            VALUES (?, ?, ?, 1)
+            INSERT INTO bank_soal (
+                pilihan_paket, kategori, tingkat_kesulitan, pertanyaan, gambar_pertanyaan,
+                opsi_a, gambar_opsi_a, opsi_b, gambar_opsi_b, opsi_c, gambar_opsi_c,
+                opsi_d, gambar_opsi_d, opsi_e, gambar_opsi_e, kunci, bobot_nilai, penjelasan, gambar_penjelasan
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (
-                "Selamat Datang di Sahabat Try Out CPNS 2026!",
-                "Pengumuman Resmi",
-                "Platform Simulasi CAT BKN Multi-Role resmi dibuka. Pendaftaran akun Member Premium & Gold wajib verifikasi via WhatsApp Admin (0857-6822-9932).",
-            ),
-        )
-
-    if cur.execute("SELECT COUNT(*) FROM bank_soal").fetchone()[0] == 0:
-        cur.executemany(
-            """
-            INSERT INTO bank_soal (pilihan_paket, kategori, tingkat_kesulitan, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci, bobot_nilai, penjelasan)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            [
-                ("SKD", "TWK", "Basic / Standard", "Dasar negara Indonesia yang tercantum dalam Pembukaan UUD 1945 alinea keempat adalah...", "Pancasila", "UUD 1945", "Bhinneka Tunggal Ika", "NKRI", "Sumpah Pemuda", "A", "5", "Pancasila merupakan dasar negara Indonesia."),
-                ("SKD", "TIU", "Intermediate", "Hasil dari 15 + 25 x 2 adalah...", "80", "65", "55", "50", "45", "B", "5", "Perkalian didahulukan: 25 x 2 = 50, lalu 15 + 50 = 65."),
-                ("SKD", "TKP", "HOTS & FR", "Ketika rekan kerja kesulitan menyelesaikan tugas mendekati tenggat waktu, sikap Anda...", "Membiarkannya", "Menawarkan bantuan sesuai kapasitas", "Melaporkan ke atasan", "Menyuruhnya lembur sendiri", "Pulang lebih awal", "B", "A:1,B:5,C:2,D:3,E:4", "Kolaborasi dan empati tinggi mencerminkan nilai TKP maksimal."),
-            ],
+            sample_q,
         )
 
     commit_and_close(conn)
 
 
-# ==================== FUNGSI USER & AUTH ====================
-def register_member(nama, email, no_wa, password, kode_paket):
-    init_db()
-    conn = get_connection()
-    try:
-        conn.execute(
-            """
-            INSERT INTO users (nama_lengkap, email, no_wa, password, role, status_akun, kode_paket_terpilih)
-            VALUES (?, ?, ?, ?, 'Member', 'Menunggu Verifikasi', ?)
-            """,
-            (nama.strip(), email.strip().lower(), no_wa.strip(), hash_password(password), kode_paket),
-        )
-        user_id = conn.execute("SELECT id FROM users WHERE LOWER(email)=LOWER(?)", (email.strip(),)).fetchone()["id"]
-        conn.execute(
-            "INSERT OR IGNORE INTO member_paket_aktif (user_id, kode_paket) VALUES (?, ?)",
-            (user_id, kode_paket),
-        )
-        commit_and_close(conn)
-        return True, "Pendaftaran berhasil! Silakan kirim kontribusi pengembangan sistem & verifikasi via WA 0857-6822-9932."
-    except sqlite3.IntegrityError:
-        conn.close()
-        return False, "Email sudah terdaftar. Silakan gunakan email lain atau login."
-    except Exception as e:
-        conn.close()
-        return False, f"Gagal mendaftar: {e}"
-
-
-def authenticate_user(email: str, password: str):
-    init_db()
-    conn = get_connection()
-    row = conn.execute(
-        "SELECT * FROM users WHERE LOWER(email) = LOWER(?)", (email.strip(),)
-    ).fetchone()
+def get_payment_settings() -> Dict[str, str]:
+    conn = get_db_connection()
+    rows = conn.execute("SELECT setting_key, setting_value FROM master_settings").fetchall()
     conn.close()
-    if not row:
-        return None, "Email tidak ditemukan."
-    if row["password"] != hash_password(password) and row["password"] != password:
-        return None, "Password salah."
-    if row["role"] == "Member" and row["status_akun"] != "Terverifikasi":
-        return None, "Akun Anda masih Menunggu Verifikasi Admin. Wajib verifikasi via WA 0857-6822-9932."
-    return dict(row), "OK"
+    data = {r["setting_key"]: r["setting_value"] for r in rows}
+    return {
+        "PAYMENT_BANK_1": data.get("PAYMENT_BANK_1", DEFAULT_BANK_1),
+        "PAYMENT_BANK_2": data.get("PAYMENT_BANK_2", DEFAULT_BANK_2),
+        "PAYMENT_WA": data.get("PAYMENT_WA", PAYMENT_WA),
+    }
 
 
-def update_user_profile(user_id: int, nama_baru: str, no_wa_baru: str, password_baru: str = ""):
-    init_db()
-    conn = get_connection()
-    if password_baru.strip():
-        conn.execute(
-            "UPDATE users SET nama_lengkap=?, no_wa=?, password=? WHERE id=?",
-            (nama_baru.strip(), no_wa_baru.strip(), hash_password(password_baru.strip()), user_id),
-        )
-    else:
-        conn.execute(
-            "UPDATE users SET nama_lengkap=?, no_wa=? WHERE id=?",
-            (nama_baru.strip(), no_wa_baru.strip(), user_id),
-        )
-    commit_and_close(conn)
+def save_question_image(uploaded_file) -> str:
+    """Menyimpan gambar ke folder lokal uploads_soal/ DAN sebagai BLOB di SQLite."""
+    if uploaded_file is None:
+        return ""
+    raw_bytes = uploaded_file.getvalue()
+    if not raw_bytes:
+        return ""
+    ext = os.path.splitext(uploaded_file.name)[1].lower() or ".png"
+    media_id = uuid.uuid4().hex
+    fname = f"{media_id}{ext}"
+    mime_type = getattr(uploaded_file, "type", "image/png") or "image/png"
 
+    # Backup ke folder lokal
+    try:
+        with open(os.path.join(UPLOAD_DIR, fname), "wb") as f:
+            f.write(raw_bytes)
+    except Exception:
+        pass
 
-# ==================== PEMBATASAN 2 PERANGKAT BERSAMAAN ====================
-def register_device_session(user_id: int, max_devices: int = 2, device_info: str = "Web Browser"):
-    init_db()
-    conn = get_connection()
-    now = time.time()
-    conn.execute("DELETE FROM active_sessions WHERE last_active < ?", (now - 86400,))
-    active_count = conn.execute(
-        "SELECT COUNT(*) FROM active_sessions WHERE user_id = ?", (user_id,)
-    ).fetchone()[0]
-    if active_count >= max_devices:
-        conn.close()
-        return None, f"Batas maksimal login tercapai ({max_devices} perangkat aktif bersamaan)."
-    token = uuid.uuid4().hex
+    # Simpan BLOB permanen ke database
+    conn = get_db_connection()
     conn.execute(
-        "INSERT INTO active_sessions (user_id, session_token, device_info, last_active) VALUES (?, ?, ?, ?)",
-        (user_id, token, device_info, now),
+        "INSERT INTO bank_soal_media (id, filename, mime_type, data) VALUES (?, ?, ?, ?)",
+        (media_id, fname, mime_type, raw_bytes),
     )
     commit_and_close(conn)
-    return token, "OK"
+    return f"dbmedia://{media_id}"
 
 
-def validate_device_session(user_id: int, token: str) -> bool:
-    if not token:
-        return False
-    conn = get_connection()
-    row = conn.execute(
-        "SELECT id FROM active_sessions WHERE user_id=? AND session_token=?", (user_id, token)
-    ).fetchone()
-    if row:
-        conn.execute("UPDATE active_sessions SET last_active=? WHERE id=?", (time.time(), row["id"]))
-        commit_and_close(conn)
-        return True
-    conn.close()
-    return False
+def load_question_image(ref: str) -> Optional[bytes]:
+    """Membaca gambar dari referensi dbmedia:// (BLOB SQLite) atau path file lokal."""
+    if not ref or not isinstance(ref, str):
+        return None
+    ref = ref.strip()
+    if ref.startswith("dbmedia://"):
+        media_id = ref.replace("dbmedia://", "").strip()
+        conn = get_db_connection()
+        row = conn.execute("SELECT data FROM bank_soal_media WHERE id=?", (media_id,)).fetchone()
+        conn.close()
+        return bytes(row["data"]) if row else None
+    if os.path.exists(ref):
+        try:
+            with open(ref, "rb") as f:
+                return f.read()
+        except Exception:
+            return None
+    return None
 
 
-def remove_device_session(token: str):
+def register_device_session(user_id: int, max_devices: int = 2, device_info: str = "Web Browser") -> Tuple[bool, str]:
+    """Membatasi 1 akun member hanya bisa login maksimal 2 perangkat bersamaan."""
+    conn = get_db_connection()
+    now = datetime.now()
+    cutoff = (now - timedelta(hours=24)).strftime("%Y-%m-%d %H:%M:%S")
+    conn.execute("DELETE FROM active_sessions WHERE last_seen < ?", (cutoff,))
+
+    active_rows = conn.execute("SELECT token FROM active_sessions WHERE user_id=?", (user_id,)).fetchall()
+    if len(active_rows) >= max_devices:
+        conn.close()
+        return False, f"Akun ini sudah aktif di {max_devices} perangkat sekaligus. Silakan keluar dari salah satu perangkat terlebih dahulu."
+
+    token = uuid.uuid4().hex
+    conn.execute(
+        "INSERT INTO active_sessions (token, user_id, device_info, last_seen) VALUES (?, ?, ?, ?)",
+        (token, user_id, device_info, now.strftime("%Y-%m-%d %H:%M:%S")),
+    )
+    commit_and_close(conn)
+    return True, token
+
+
+def release_device_session(token: str):
     if not token:
         return
-    conn = get_connection()
-    conn.execute("DELETE FROM active_sessions WHERE session_token=?", (token,))
+    conn = get_db_connection()
+    conn.execute("DELETE FROM active_sessions WHERE token=?", (token,))
     commit_and_close(conn)
 
 
-# ==================== MULTI-PAKET AKTIF & PESANAN ====================
-def get_user_active_packages(user_id: int) -> list:
-    init_db()
-    conn = get_connection()
+def get_used_question_ids(user_id: int) -> List[int]:
+    if user_id <= 0:
+        return []
+    conn = get_db_connection()
+    rows = conn.execute("SELECT DISTINCT soal_id FROM riwayat_soal_user WHERE user_id=?", (user_id,)).fetchall()
+    conn.close()
+    return [r["soal_id"] for r in rows]
+
+
+def save_used_question_ids(user_id: int, soal_ids: List[int], sesi_id: str):
+    if user_id <= 0 or not soal_ids:
+        return
+    conn = get_db_connection()
+    conn.executemany(
+        "INSERT INTO riwayat_soal_user (user_id, soal_id, sesi_id) VALUES (?, ?, ?)",
+        [(user_id, sid, sesi_id) for sid in soal_ids],
+    )
+    commit_and_close(conn)
+
+
+def fetch_exam_questions(user_id: int, tingkat: str, jumlah_soal: int = 110, is_demo: bool = False) -> List[Dict]:
+    """Mengambil soal secara acak, difilter ketat berdasarkan tingkat_kesulitan & anti-duplikasi."""
+    conn = get_db_connection()
     rows = conn.execute(
-        """
-        SELECT p.* FROM member_paket_aktif m
-        JOIN paket_tryout p ON m.kode_paket = p.kode_paket
-        WHERE m.user_id = ?
-        ORDER BY m.activated_at DESC
-        """,
+        "SELECT * FROM bank_soal WHERE LOWER(TRIM(tingkat_kesulitan)) = LOWER(TRIM(?))",
+        (tingkat,),
+    ).fetchall()
+
+    # Fallback hanya untuk demo tamu jika bank soal tingkat dasar kurang
+    if is_demo and len(rows) < jumlah_soal:
+        rows = conn.execute("SELECT * FROM bank_soal").fetchall()
+    conn.close()
+
+    all_q = [dict(r) for r in rows]
+    if not all_q:
+        return []
+
+    used_ids = set(get_used_question_ids(user_id)) if not is_demo else set()
+    fresh_q = [q for q in all_q if q["id"] not in used_ids]
+    pool = fresh_q if len(fresh_q) >= min(jumlah_soal, len(all_q)) else all_q
+
+    random.shuffle(pool)
+    return pool[:jumlah_soal]
+
+
+def get_member_active_packages(user_id: int) -> List[Dict]:
+    conn = get_db_connection()
+    rows = conn.execute(
+        "SELECT * FROM member_paket_aktif WHERE user_id=? AND status='Aktif' ORDER BY id DESC",
         (user_id,),
     ).fetchall()
     conn.close()
     return [dict(r) for r in rows]
 
 
-def activate_package_for_user(user_id: int, kode_paket: str):
-    init_db()
-    conn = get_connection()
-    conn.execute(
-        "INSERT OR IGNORE INTO member_paket_aktif (user_id, kode_paket) VALUES (?, ?)",
-        (user_id, kode_paket),
-    )
+def increment_package_usage(paket_aktif_id: int):
+    conn = get_db_connection()
+    conn.execute("UPDATE member_paket_aktif SET terpakai = terpakai + 1 WHERE id=?", (paket_aktif_id,))
     commit_and_close(conn)
-
-
-def create_package_order(user_id: int, nama: str, email: str, kode_paket: str, harga: int, catatan: str = ""):
-    init_db()
-    conn = get_connection()
-    conn.execute(
-        """
-        INSERT INTO pesanan_paket (user_id, nama_member, email_member, kode_paket, harga, catatan, status)
-        VALUES (?, ?, ?, ?, ?, ?, 'Menunggu Verifikasi')
-        """,
-        (user_id, nama, email, kode_paket, harga, catatan),
-    )
-    commit_and_close(conn)
-
-
-def get_user_orders(user_id: int) -> list:
-    init_db()
-    conn = get_connection()
-    rows = conn.execute("SELECT * FROM pesanan_paket WHERE user_id=? ORDER BY id DESC", (user_id,)).fetchall()
-    conn.close()
-    return [dict(r) for r in rows]
-
-
-# ==================== BANK SOAL, RANDOM ANTI-DUPLIKASI & FILTER TINGKAT ====================
-def get_used_question_ids(user_id: int) -> list:
-    if not user_id:
-        return []
-    conn = get_connection()
-    rows = conn.execute("SELECT DISTINCT soal_id FROM riwayat_soal_user WHERE user_id=?", (user_id,)).fetchall()
-    conn.close()
-    return [r["soal_id"] for r in rows]
-
-
-def record_used_questions(user_id: int, soal_ids: list):
-    if not user_id or not soal_ids:
-        return
-    conn = get_connection()
-    conn.executemany("INSERT INTO riwayat_soal_user (user_id, soal_id) VALUES (?, ?)", [(user_id, sid) for sid in soal_ids])
-    commit_and_close(conn)
-
-
-def fetch_exam_questions(target_count: int = 110, exclude_ids: list = None, tingkat: str = None) -> list:
-    """Filter ketat tingkat_kesulitan paket member & acak random tanpa mengulang soal sebelumnya."""
-    init_db()
-    conn = get_connection()
-    if tingkat:
-        rows = conn.execute(
-            """
-            SELECT * FROM bank_soal
-            WHERE LOWER(TRIM(tingkat_kesulitan)) = LOWER(TRIM(?))
-            ORDER BY RANDOM()
-            """,
-            (tingkat,),
-        ).fetchall()
-    else:
-        rows = conn.execute("SELECT * FROM bank_soal ORDER BY RANDOM()").fetchall()
-    conn.close()
-
-    all_q = [dict(r) for r in rows]
-    exclude_set = set(exclude_ids or [])
-    fresh = [q for q in all_q if q["id"] not in exclude_set]
-    used = [q for q in all_q if q["id"] in exclude_set]
-    random.shuffle(fresh)
-    random.shuffle(used)
-    selected = (fresh + used)[:target_count]
-
-    exam_list = []
-    for i, q in enumerate(selected):
-        exam_list.append({
-            "id": q["id"],
-            "nomor": i + 1,
-            "kategori": q["kategori"],
-            "tingkat_kesulitan": q["tingkat_kesulitan"],
-            "pertanyaan": f"[No. {i + 1}] {q['pertanyaan']}",
-            "gambar_pertanyaan": str(q.get("gambar_pertanyaan") or "").strip(),
-            "opsi": [
-                f"A. {q['opsi_a']}",
-                f"B. {q['opsi_b']}",
-                f"C. {q['opsi_c']}",
-                f"D. {q['opsi_d']}",
-                f"E. {q['opsi_e']}",
-            ],
-            "gambar_opsi": {
-                "A": str(q.get("gambar_opsi_a") or "").strip(),
-                "B": str(q.get("gambar_opsi_b") or "").strip(),
-                "C": str(q.get("gambar_opsi_c") or "").strip(),
-                "D": str(q.get("gambar_opsi_d") or "").strip(),
-                "E": str(q.get("gambar_opsi_e") or "").strip(),
-            },
-            "kunci": q["kunci"],
-            "bobot_nilai": q.get("bobot_nilai") or "5",
-            "penjelasan": q.get("penjelasan") or "Pembahasan belum ditambahkan.",
-            "gambar_penjelasan": str(q.get("gambar_penjelasan") or "").strip(),
-        })
-    return exam_list
-
-
-def save_exam_result(user_id: int, kode_paket: str, twk: int, tiu: int, tkp: int, total: int, status_lulus: str):
-    init_db()
-    conn = get_connection()
-    conn.execute(
-        """
-        INSERT INTO riwayat_ujian (user_id, kode_paket, skor_twk, skor_tiu, skor_tkp, total_skor, status_lulus)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-        """,
-        (user_id, kode_paket, twk, tiu, tkp, total, status_lulus),
-    )
-    commit_and_close(conn)
-
-
-def count_user_completed_tryouts(user_id: int, kode_paket: str = None) -> int:
-    init_db()
-    conn = get_connection()
-    if kode_paket:
-        c = conn.execute("SELECT COUNT(*) FROM riwayat_ujian WHERE user_id=? AND kode_paket=?", (user_id, kode_paket)).fetchone()[0]
-    else:
-        c = conn.execute("SELECT COUNT(*) FROM riwayat_ujian WHERE user_id=?", (user_id,)).fetchone()[0]
-    conn.close()
-    return c
-
-
-def get_payment_settings() -> dict:
-    init_db()
-    conn = get_connection()
-    rows = conn.execute("SELECT setting_key, setting_value FROM master_settings WHERE setting_key LIKE 'PAYMENT_%'").fetchall()
-    conn.close()
-    res = dict(DEFAULT_PAYMENT_INFO)
-    for r in rows:
-        res[r["setting_key"]] = r["setting_value"]
-    return res

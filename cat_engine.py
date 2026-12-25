@@ -1,302 +1,327 @@
-# cat_engine.py
+# cat_engine.py — Antarmuka CAT BKN Resmi, Timer JS, Auto-Lock, & Analisis Akademik
+
 import time
+import uuid
+import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
+
 from config_regulasi import SKD_CONFIG
 from database import (
+    get_db_connection,
+    commit_and_close,
     fetch_exam_questions,
-    get_used_question_ids,
-    record_used_questions,
-    save_exam_result,
+    save_used_question_ids,
     load_question_image,
+    increment_package_usage,
 )
 
 
-def _parse_bobot(bobot_str: str, selected_letter: str, kunci: str) -> int:
-    bobot_str = str(bobot_str or "5").strip()
+def _parse_bobot(kunci: str, bobot_str: str, opsi: str) -> float:
+    bobot_str = str(bobot_str or "").strip()
     if ":" in bobot_str:
         mapping = {}
-        for part in bobot_str.split(","):
-            if ":" in part:
-                k, v = part.split(":", 1)
+        for pair in bobot_str.split(","):
+            if ":" in pair:
+                k, v = pair.split(":", 1)
                 try:
-                    mapping[k.strip().upper()] = int(v.strip())
-                except Exception:
+                    mapping[k.strip().upper()] = float(v.strip())
+                except ValueError:
                     pass
-        return mapping.get(selected_letter.upper(), 0)
+        return mapping.get(opsi.upper(), 0.0)
     try:
-        val = int(bobot_str)
-    except Exception:
-        val = 5
-    return val if selected_letter.upper() == str(kunci).strip().upper() else 0
+        nilai_benar = float(bobot_str) if bobot_str else 5.0
+    except ValueError:
+        nilai_benar = 5.0
+    return nilai_benar if opsi.upper() == str(kunci or "").strip().upper() else 0.0
 
 
-def render_cat_exam(
-    session_prefix: str,
-    title: str,
-    target_count: int = 110,
-    duration_minutes: int = 100,
-    tingkat: str = "Basic / Standard",
-    user_id: int = None,
-    kode_paket: str = "SKD",
-    quota_exceeded: bool = False,
-):
-    q_key = f"{session_prefix}_questions"
-    ans_key = f"{session_prefix}_answers"
-    idx_key = f"{session_prefix}_idx"
-    started_key = f"{session_prefix}_started"
-    start_time_key = f"{session_prefix}_start_time"
-    locked_key = f"{session_prefix}_locked"
-    analysis_key = f"{session_prefix}_analysis"
+def _calculate_and_save(prefix: str, user_id: int, nama_peserta: str, paket_label: str, tingkat: str, is_demo: bool, paket_aktif_id: int = 0):
+    questions = st.session_state.get(f"{prefix}_questions", [])
+    answers = st.session_state.get(f"{prefix}_answers", {})
 
-    st.subheader(f"🖥️ {title}")
+    stats = {
+        "TWK": {"skor": 0.0, "benar": 0, "salah": 0, "kosong": 0},
+        "TIU": {"skor": 0.0, "benar": 0, "salah": 0, "kosong": 0},
+        "TKP": {"skor": 0.0, "benar": 0, "salah": 0, "kosong": 0},
+    }
 
-    if not st.session_state.get(started_key, False):
-        st.info(
-            f"**Informasi Ujian:** Jumlah Soal **{target_count} Butir** • "
-            f"Durasi **{duration_minutes} Menit** • Tingkat **{tingkat}**.\n\n"
-            "Soal diacak random sesuai tingkat paket dan tidak mengulang soal dari sesi sebelumnya. "
-            "Waktu berjalan **setelah Anda mengklik tombol Mulai Ujian**."
+    for i, q in enumerate(questions):
+        kat = str(q.get("kategori", "TWK")).upper()
+        if kat not in stats:
+            kat = "TWK"
+        ans = answers.get(i, "")
+        if not ans:
+            stats[kat]["kosong"] += 1
+            continue
+        nilai = _parse_bobot(q.get("kunci", "A"), q.get("bobot_nilai", "5"), ans)
+        stats[kat]["skor"] += nilai
+        if kat == "TKP":
+            stats[kat]["benar"] += 1
+        elif nilai > 0:
+            stats[kat]["benar"] += 1
+        else:
+            stats[kat]["salah"] += 1
+
+    total = stats["TWK"]["skor"] + stats["TIU"]["skor"] + stats["TKP"]["skor"]
+    lulus = (
+        stats["TWK"]["skor"] >= SKD_CONFIG["TWK"]["pg"]
+        and stats["TIU"]["skor"] >= SKD_CONFIG["TIU"]["pg"]
+        and stats["TKP"]["skor"] >= SKD_CONFIG["TKP"]["pg"]
+    )
+    status_lulus = "LULUS AMBANG BATAS" if lulus else "BELUM LULUS"
+
+    st.session_state[f"{prefix}_result"] = {
+        "stats": stats,
+        "total": total,
+        "status_lulus": status_lulus,
+    }
+    st.session_state[f"{prefix}_locked"] = True
+
+    if not is_demo and user_id > 0:
+        conn = get_db_connection()
+        conn.execute(
+            """
+            INSERT INTO riwayat_ujian (
+                user_id, nama_peserta, paket_label, tingkat_kesulitan,
+                skor_twk, skor_tiu, skor_tkp, skor_total, status_lulus,
+                benar_twk, salah_twk, kosong_twk,
+                benar_tiu, salah_tiu, kosong_tiu,
+                benar_tkp, kosong_tkp
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                user_id, nama_peserta, paket_label, tingkat,
+                stats["TWK"]["skor"], stats["TIU"]["skor"], stats["TKP"]["skor"], total, status_lulus,
+                stats["TWK"]["benar"], stats["TWK"]["salah"], stats["TWK"]["kosong"],
+                stats["TIU"]["benar"], stats["TIU"]["salah"], stats["TIU"]["kosong"],
+                stats["TKP"]["benar"], stats["TKP"]["kosong"],
+            ),
         )
-        if quota_exceeded:
-            st.error("🚫 Kuota Try Out pada paket ini telah habis. Silakan tambah/upgrade paket baru.")
-            return
-        if st.button("🚀 Mulai Ujian", key=f"{session_prefix}_btn_start", type="primary"):
-            used_ids = get_used_question_ids(user_id) if user_id else []
-            questions = fetch_exam_questions(target_count=target_count, exclude_ids=used_ids, tingkat=tingkat)
+        commit_and_close(conn)
+        save_used_question_ids(user_id, [q["id"] for q in questions], st.session_state.get(f"{prefix}_sesi_id", uuid.uuid4().hex))
+        if paket_aktif_id > 0:
+            increment_package_usage(paket_aktif_id)
+
+
+def _render_academic_analysis(prefix: str, result: dict, quota_exceeded: bool):
+    stats = result["stats"]
+    total = result["total"]
+    status = result["status_lulus"]
+
+    if "LULUS AMBANG" in status:
+        st.success(f"### 🎉 Selamat! Status: **{status}** (Skor Total: **{total:.0f} / 550**)")
+    else:
+        st.error(f"### 📊 Hasil Evaluasi: **{status}** (Skor Total: **{total:.0f} / 550**)")
+
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("TWK (PG 65)", f"{stats['TWK']['skor']:.0f}", f"{stats['TWK']['skor'] - 65:+.0f} dari PG")
+    c2.metric("TIU (PG 80)", f"{stats['TIU']['skor']:.0f}", f"{stats['TIU']['skor'] - 80:+.0f} dari PG")
+    c3.metric("TKP (PG 166)", f"{stats['TKP']['skor']:.0f}", f"{stats['TKP']['skor'] - 166:+.0f} dari PG")
+    c4.metric("Skor Total", f"{total:.0f} / 550", status)
+
+    rows = []
+    rekomendasi = []
+    for kat in ["TWK", "TIU", "TKP"]:
+        pg = SKD_CONFIG[kat]["pg"]
+        maks = SKD_CONFIG[kat]["maks"]
+        sk = stats[kat]["skor"]
+        bn, sl, ks = stats[kat]["benar"], stats[kat]["salah"], stats[kat]["kosong"]
+        terjawab = bn + sl
+        akurasi = (bn / terjawab * 100.0) if terjawab > 0 else 0.0
+        pct_maks = (sk / maks * 100.0) if maks > 0 else 0.0
+        gap = sk - pg
+        rows.append({
+            "Subtes": kat,
+            "Skor": f"{sk:.0f}",
+            "PG Resmi": pg,
+            "Gap PG": f"{gap:+.0f}",
+            "Ketercapaian Maks": f"{pct_maks:.1f}%",
+            "Benar": bn,
+            "Salah": sl,
+            "Kosong": ks,
+            "Akurasi": f"{akurasi:.1f}%",
+        })
+        if gap < 0:
+            rekomendasi.append(f"**{kat}**: Defisit **{abs(gap):.0f} poin** dari PG ({pg}). Fokuskan latihan pada soal {kat} dan manajemen waktu.")
+        else:
+            rekomendasi.append(f"**{kat}**: Sudah melampaui PG (+{gap:.0f} poin). Pertahankan akurasi & tingkatkan kecepatan.")
+
+    st.markdown("#### 🎓 Analisis Akademik Mendalam & Presisi")
+    st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+
+    df_chart = pd.DataFrame({
+        "Skor Anda": [stats["TWK"]["skor"], stats["TIU"]["skor"], stats["TKP"]["skor"]],
+        "Passing Grade": [65, 80, 166],
+    }, index=["TWK", "TIU", "TKP"])
+    st.bar_chart(df_chart, use_container_width=True)
+
+    st.markdown("#### 🎯 Rekomendasi Target Pembelajaran Selanjutnya")
+    for r in rekomendasi:
+        st.markdown(f"- {r}")
+
+    with st.expander("📖 Buka Pembahasan & Kunci Jawaban Lengkap"):
+        questions = st.session_state.get(f"{prefix}_questions", [])
+        answers = st.session_state.get(f"{prefix}_answers", {})
+        for idx, q in enumerate(questions):
+            ans = answers.get(idx, "-")
+            st.markdown(f"**No. {idx+1} [{q.get('kategori')}]** — Jawaban Anda: **{ans}** | Kunci: **{q.get('kunci')}**")
+            st.write(q.get("pertanyaan", ""))
+            st.info(q.get("penjelasan", "Tidak ada penjelasan."))
+            img_p = load_question_image(q.get("gambar_penjelasan", ""))
+            if img_p:
+                st.image(img_p, caption="Gambar Pembahasan", use_container_width=True)
+            st.divider()
+
+    if quota_exceeded:
+        st.warning("🔒 Kuota Try Out pada paket aktif ini sudah terpenuhi. Silakan beli/upgrade paket baru.")
+    else:
+        if st.button("🔄 Mulai Try Out Baru (Soal Berbeda)", type="primary", key=f"{prefix}_restart"):
+            for k in [f"{prefix}_started", f"{prefix}_locked", f"{prefix}_questions", f"{prefix}_answers", f"{prefix}_result", f"{prefix}_end_time", f"{prefix}_idx", f"{prefix}_sesi_id"]:
+                st.session_state.pop(k, None)
+            st.rerun()
+
+
+def run_cat_exam(
+    user_id: int,
+    nama_peserta: str,
+    paket_label: str,
+    tingkat: str,
+    jumlah_soal: int = 110,
+    duration_minutes: int = 100,
+    is_demo: bool = False,
+    quota_exceeded: bool = False,
+    paket_aktif_id: int = 0,
+):
+    prefix = f"cat_{'demo' if is_demo else f'u{user_id}_p{paket_aktif_id}'}"
+
+    if quota_exceeded and not st.session_state.get(f"{prefix}_locked", False):
+        st.error("🔒 **Try Out Terkunci**: Kuota Try Out pada paket ini sudah habis. Silakan ajukan pembelian/upgrade paket baru di menu **🛒 Beli / Upgrade Paket Baru**.")
+        return
+
+    # Layar tunggu sebelum klik Mulai Ujian
+    if not st.session_state.get(f"{prefix}_started", False):
+        st.info(
+            f"📋 **{paket_label}** — Durasi **{duration_minutes} Menit** • Tingkat **{tingkat}** • Target **{jumlah_soal} Soal**.\n\n"
+            "Timer hitung mundur baru berjalan setelah Anda menekan tombol **🚀 Mulai Ujian**."
+        )
+        if st.button("🚀 Mulai Ujian", type="primary", key=f"{prefix}_start_btn"):
+            questions = fetch_exam_questions(user_id, tingkat, jumlah_soal, is_demo=is_demo)
             if not questions:
-                st.warning(f"Belum ada bank soal untuk tingkat **{tingkat}**. Silakan hubungi Admin.")
+                st.warning(f"Belum ada soal di Bank Soal untuk tingkat **{tingkat}**.")
                 return
-            st.session_state[q_key] = questions
-            st.session_state[ans_key] = {}
-            st.session_state[idx_key] = 0
-            st.session_state[started_key] = True
-            st.session_state[start_time_key] = time.time()
-            st.session_state[locked_key] = False
-            st.session_state[analysis_key] = None
-            if user_id:
-                record_used_questions(user_id, [q["id"] for q in questions])
+            st.session_state[f"{prefix}_questions"] = questions
+            st.session_state[f"{prefix}_answers"] = {}
+            st.session_state[f"{prefix}_idx"] = 0
+            st.session_state[f"{prefix}_started"] = True
+            st.session_state[f"{prefix}_locked"] = False
+            st.session_state[f"{prefix}_sesi_id"] = uuid.uuid4().hex
+            st.session_state[f"{prefix}_end_time"] = time.time() + (duration_minutes * 60)
             st.rerun()
         return
 
-    questions = st.session_state.get(q_key, [])
-    if not questions:
-        st.session_state[started_key] = False
-        st.rerun()
+    # Jika sudah selesai / terkunci
+    if st.session_state.get(f"{prefix}_locked", False):
+        result = st.session_state.get(f"{prefix}_result")
+        if result:
+            _render_academic_analysis(prefix, result, quota_exceeded)
         return
 
-    is_locked = st.session_state.get(locked_key, False)
-    elapsed = int(time.time() - st.session_state.get(start_time_key, time.time()))
-    remaining = max(0, duration_minutes * 60 - elapsed)
+    # Cek auto-lock bila waktu habis
+    remaining = int(st.session_state.get(f"{prefix}_end_time", 0) - time.time())
+    if remaining <= 0:
+        _calculate_and_save(prefix, user_id, nama_peserta, paket_label, tingkat, is_demo, paket_aktif_id)
+        st.warning("⏰ Waktu ujian telah habis! Soal otomatis dikunci dan skor tersimpan.")
+        st.rerun()
 
-    if remaining <= 0 and not is_locked:
-        is_locked = True
-        st.session_state[locked_key] = True
+    questions = st.session_state[f"{prefix}_questions"]
+    answers = st.session_state[f"{prefix}_answers"]
+    cur_idx = st.session_state.get(f"{prefix}_idx", 0)
+    q = questions[cur_idx]
 
-    if not is_locked:
-        components.html(
-            f"""
-            <div style="font-family:Inter,sans-serif;background:#0A192F;color:#F59E0B;padding:10px 18px;border-radius:10px;display:flex;justify-content:space-between;align-items:center;font-weight:700;border-left:5px solid #4F46E5;">
-                <span>⏱️ Sisa Waktu Ujian CAT BKN</span>
-                <span id="cat_timer" style="font-size:1.25rem;">--:--:--</span>
+    # Header Timer JavaScript Real-Time
+    components.html(
+        f"""
+        <div style="background:#0A192F;color:#fff;padding:12px 18px;border-radius:10px;
+                    display:flex;justify-content:space-between;align-items:center;
+                    font-family:'Plus Jakarta Sans',sans-serif;border-bottom:4px solid #F59E0B;">
+            <div>
+                <div style="font-size:13px;color:#94A3B8;">Peserta: <b style="color:#fff;">{nama_peserta}</b></div>
+                <div style="font-size:15px;font-weight:700;">{paket_label} ({tingkat})</div>
             </div>
-            <script>
-                var sec = {remaining};
-                function tick() {{
-                    var h = Math.floor(sec / 3600);
-                    var m = Math.floor((sec % 3600) / 60);
-                    var s = sec % 60;
-                    document.getElementById("cat_timer").innerText =
-                        String(h).padStart(2,'0') + ":" + String(m).padStart(2,'0') + ":" + String(s).padStart(2,'0');
-                    if (sec > 0) sec--;
-                }}
-                tick();
-                setInterval(tick, 1000);
-            </script>
-            """,
-            height=62,
-        )
-
-    idx = max(0, min(st.session_state.get(idx_key, 0), len(questions) - 1))
-    q = questions[idx]
+            <div style="text-align:right;">
+                <div style="font-size:11px;color:#F59E0B;">SISA WAKTU</div>
+                <div id="timer" style="font-size:22px;font-weight:800;letter-spacing:1px;">--:--:--</div>
+            </div>
+        </div>
+        <script>
+        var sec = {remaining};
+        function tick() {{
+            if (sec <= 0) {{ document.getElementById('timer').innerText = '00:00:00'; return; }}
+            var h = Math.floor(sec / 3600);
+            var m = Math.floor((sec % 3600) / 60);
+            var s = sec % 60;
+            document.getElementById('timer').innerText =
+                String(h).padStart(2,'0') + ':' + String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0');
+            sec--;
+        }}
+        tick(); setInterval(tick, 1000);
+        </script>
+        """,
+        height=85,
+    )
 
     col_soal, col_nav = st.columns([3, 1])
+
     with col_soal:
-        st.markdown(f"**Kategori: `{q['kategori']}` | Tingkat: `{q['tingkat_kesulitan']}`**")
-        st.markdown(f"### {q['pertanyaan']}")
+        st.markdown(f"#### Soal No. {cur_idx + 1} / {len(questions)}  •  `{q.get('kategori', 'TWK')}`")
+        st.write(q.get("pertanyaan", ""))
 
         img_q = load_question_image(q.get("gambar_pertanyaan", ""))
-        if img_q is not None:
-            st.image(img_q, caption="Gambar Pertanyaan", use_container_width=True)
+        if img_q:
+            st.image(img_q, caption=f"Gambar Soal No. {cur_idx + 1}", use_container_width=True)
 
-        opsi_list = q["opsi"]
-        current_ans = st.session_state[ans_key].get(idx)
-        default_index = opsi_list.index(current_ans) if current_ans in opsi_list else None
+        opsi_list = ["A", "B", "C", "D", "E"]
+        prev_ans = answers.get(cur_idx, None)
+        idx_radio = opsi_list.index(prev_ans) if prev_ans in opsi_list else None
 
-        pilihan = st.radio(
-            "Pilih jawaban yang paling tepat:",
-            opsi_list,
-            index=default_index,
-            key=f"{session_prefix}_radio_{idx}",
-            disabled=is_locked,
+        labels = [f"{op}. {q.get('opsi_' + op.lower(), '')}" for op in opsi_list]
+        chosen = st.radio(
+            "Pilih jawaban Anda:",
+            options=list(range(5)),
+            format_func=lambda i: labels[i],
+            index=idx_radio,
+            key=f"{prefix}_radio_{cur_idx}",
         )
+        if chosen is not None:
+            answers[cur_idx] = opsi_list[chosen]
 
-        gambar_opsi_map = q.get("gambar_opsi") or {}
-        if any(str(v).strip() for v in gambar_opsi_map.values()):
-            opt_cols = st.columns(5)
-            for _i_opt, _lbl_opt in enumerate(["A", "B", "C", "D", "E"]):
-                _g_opt = load_question_image(str(gambar_opsi_map.get(_lbl_opt) or "").strip())
-                if _g_opt is not None:
-                    with opt_cols[_i_opt]:
-                        st.image(_g_opt, caption=f"Opsi {_lbl_opt}", use_container_width=True)
+        # Tampilkan Gambar Opsi A-E jika tersedia
+        for op in opsi_list:
+            img_op = load_question_image(q.get(f"gambar_opsi_{op.lower()}", ""))
+            if img_op:
+                st.image(img_op, caption=f"Gambar Opsi {op}", width=240)
 
-        if not is_locked and pilihan is not None:
-            st.session_state[ans_key][idx] = pilihan
-
-        b1, b2, b3 = st.columns(3)
-        with b1:
-            if st.button("⬅️ Sebelumnya", disabled=(idx == 0 or is_locked), key=f"{session_prefix}_prev"):
-                st.session_state[idx_key] = idx - 1
+        c_prev, c_next, c_fin = st.columns([1, 1, 2])
+        with c_prev:
+            if st.button("⬅️ Sebelumnya", disabled=(cur_idx == 0), key=f"{prefix}_prev"):
+                st.session_state[f"{prefix}_idx"] = max(0, cur_idx - 1)
                 st.rerun()
-        with b2:
-            if st.button("Berikutnya ➡️", disabled=(idx == len(questions) - 1 or is_locked), key=f"{session_prefix}_next"):
-                st.session_state[idx_key] = idx + 1
+        with c_next:
+            if st.button("Berikutnya ➡️", disabled=(cur_idx >= len(questions) - 1), key=f"{prefix}_next"):
+                st.session_state[f"{prefix}_idx"] = min(len(questions) - 1, cur_idx + 1)
                 st.rerun()
-        with b3:
-            if st.button("✅ Selesai & Simpan Skor", type="primary", disabled=is_locked, key=f"{session_prefix}_finish"):
-                st.session_state[locked_key] = True
-                is_locked = True
+        with c_fin:
+            if st.button("✅ Selesai & Simpan Skor", type="primary", use_container_width=True, key=f"{prefix}_finish"):
+                _calculate_and_save(prefix, user_id, nama_peserta, paket_label, tingkat, is_demo, paket_aktif_id)
                 st.rerun()
 
     with col_nav:
-        st.markdown("**Navigasi Nomor**")
-        st.caption(f"Terjawab: **{len(st.session_state.get(ans_key, {}))}/{len(questions)}**")
-        for start in range(0, len(questions), 5):
-            row_cols = st.columns(5)
-            for j, c in enumerate(row_cols):
-                num = start + j
-                if num < len(questions):
-                    label = f"{num+1}✓" if num in st.session_state[ans_key] else f"{num+1}"
-                    if c.button(label, key=f"{session_prefix}_nav_{num}", disabled=is_locked):
-                        st.session_state[idx_key] = num
-                        st.rerun()
-
-    if is_locked:
-        analysis = st.session_state.get(analysis_key)
-        if analysis is None:
-            skor = {"TWK": 0, "TIU": 0, "TKP": 0}
-            detail_kat = {
-                "TWK": {"total": 0, "terjawab": 0, "benar": 0, "salah": 0, "kosong": 0},
-                "TIU": {"total": 0, "terjawab": 0, "benar": 0, "salah": 0, "kosong": 0},
-                "TKP": {"total": 0, "terjawab": 0, "benar": 0, "salah": 0, "kosong": 0},
-            }
-            for i_q, item in enumerate(questions):
-                kat = item.get("kategori", "TWK").upper()
-                if kat not in skor:
-                    kat = "TWK"
-                detail_kat[kat]["total"] += 1
-                ans_text = st.session_state[ans_key].get(i_q, "")
-                letter = ans_text.split(".", 1)[0].strip() if ans_text else ""
-                if letter:
-                    detail_kat[kat]["terjawab"] += 1
-                    pts = _parse_bobot(item.get("bobot_nilai", "5"), letter, item.get("kunci", "A"))
-                    skor[kat] += pts
-                    if kat == "TKP":
-                        if pts == 5:
-                            detail_kat[kat]["benar"] += 1
-                        else:
-                            detail_kat[kat]["salah"] += 1
-                    else:
-                        if letter.upper() == str(item.get("kunci", "A")).strip().upper():
-                            detail_kat[kat]["benar"] += 1
-                        else:
-                            detail_kat[kat]["salah"] += 1
-                else:
-                    detail_kat[kat]["kosong"] += 1
-
-            total = sum(skor.values())
-            lulus = (
-                skor["TWK"] >= SKD_CONFIG["TWK"]["passing_grade"]
-                and skor["TIU"] >= SKD_CONFIG["TIU"]["passing_grade"]
-                and skor["TKP"] >= SKD_CONFIG["TKP"]["passing_grade"]
-            )
-            status_str = "LULUS PG" if lulus else "BELUM LULUS PG"
-            analysis = {"skor": skor, "total": total, "status": status_str, "detail_kat": detail_kat}
-            st.session_state[analysis_key] = analysis
-            if user_id:
-                save_exam_result(user_id, kode_paket, skor["TWK"], skor["TIU"], skor["TKP"], total, status_str)
-
-        st.success(f"🏁 Ujian Selesai & Seluruh Soal Terkunci! Total Skor: **{analysis['total']}** — Status: **{analysis['status']}**")
-        mc1, mc2, mc3, mc4 = st.columns(4)
-        mc1.metric("TWK", analysis["skor"]["TWK"], f"PG {SKD_CONFIG['TWK']['passing_grade']} ({analysis['skor']['TWK'] - SKD_CONFIG['TWK']['passing_grade']:+d})")
-        mc2.metric("TIU", analysis["skor"]["TIU"], f"PG {SKD_CONFIG['TIU']['passing_grade']} ({analysis['skor']['TIU'] - SKD_CONFIG['TIU']['passing_grade']:+d})")
-        mc3.metric("TKP", analysis["skor"]["TKP"], f"PG {SKD_CONFIG['TKP']['passing_grade']} ({analysis['skor']['TKP'] - SKD_CONFIG['TKP']['passing_grade']:+d})")
-        mc4.metric("Total Skor", analysis["total"], analysis["status"])
-
-        st.bar_chart({"Skor Anda": analysis["skor"], "Passing Grade": {"TWK": 65, "TIU": 80, "TKP": 166}})
-
-        # ================= ANALISIS AKADEMIK MENDALAM & TERSTRUKTUR =================
-        st.markdown("### 📊 Analisis Akademik Mendalam & Target Pembelajaran Selanjutnya")
-        detail_kat = analysis.get("detail_kat", {})
-        rekomendasi = []
-        rows_analis = []
-        for kat in ["TWK", "TIU", "TKP"]:
-            pg = SKD_CONFIG[kat]["passing_grade"]
-            maks = SKD_CONFIG[kat]["skor_maks"]
-            s_val = analysis["skor"][kat]
-            gap = s_val - pg
-            pct_maks = round((s_val / maks) * 100, 1) if maks else 0.0
-            d = detail_kat.get(kat, {"total": 0, "terjawab": 0, "benar": 0, "salah": 0, "kosong": 0})
-            akurasi = round((d["benar"] / d["total"]) * 100, 1) if d["total"] else 0.0
-            status_kat = "Memenuhi PG ✅" if gap >= 0 else "Belum Memenuhi PG ⚠️"
-            rows_analis.append({
-                "Subtes": kat,
-                "Skor": s_val,
-                "PG": pg,
-                "Gap vs PG": f"{gap:+d}",
-                "Ketercapaian Maks (%)": f"{pct_maks}%",
-                "Benar / Poin 5": d["benar"],
-                "Salah / Poin <5": d["salah"],
-                "Kosong": d["kosong"],
-                "Akurasi (%)": f"{akurasi}%",
-                "Status": status_kat,
-            })
-            if gap < 0:
-                rekomendasi.append(f"**Prioritas Tinggi ({kat}):** Defisit **{abs(gap)} poin** dari Passing Grade ({pg}). Fokuskan latihan pada konsep inti & soal FR {kat} minimal 30 menit/hari.")
-            elif gap < 15:
-                rekomendasi.append(f"**Penguatan ({kat}):** Sudah melampaui PG (+{gap} poin), namun perlu ditingkatkan minimal +15 s.d. +25 poin agar aman di perankingan 3x formasi.")
-            else:
-                rekomendasi.append(f"**Pertahankan ({kat}):** Performa sangat baik (+{gap} poin di atas PG). Lanjutkan simulasi rutin untuk menjaga konsistensi waktu & ketelitian.")
-
-        st.dataframe(rows_analis, use_container_width=True)
-        st.markdown("#### 🎯 Rekomendasi Target Pembelajaran Selanjutnya")
-        for r_txt in rekomendasi:
-            st.info(r_txt)
-
-        with st.expander("📖 Pembahasan & Penjelasan Jawaban Benar"):
-            for i_p, item in enumerate(questions):
-                user_ans = st.session_state[ans_key].get(i_p, "Tidak Dijawab")
-                st.markdown(f"**Soal {i_p + 1} [{item['kategori']}]:** {item['pertanyaan']}")
-                st.caption(f"Jawaban Anda: **{user_ans}** | Kunci Benar: **{item['kunci']}** | Bobot: **{item.get('bobot_nilai', '5')}**")
-                st.info(f"💡 **Penjelasan:** {item.get('penjelasan') or 'Pembahasan belum ditambahkan.'}")
-                _g_penj = load_question_image(str(item.get("gambar_penjelasan") or "").strip())
-                if _g_penj is not None:
-                    st.image(_g_penj, caption=f"Gambar Penjelasan Soal {i_p + 1}", use_container_width=True)
-                st.divider()
-
-        if not quota_exceeded:
-            if st.button("🔄 Mulai Try Out Baru", key=f"{session_prefix}_restart", type="primary"):
-                used_ids = get_used_question_ids(user_id) if user_id else []
-                questions_new = fetch_exam_questions(target_count=target_count, exclude_ids=used_ids, tingkat=tingkat)
-                st.session_state[q_key] = questions_new
-                st.session_state[ans_key] = {}
-                st.session_state[idx_key] = 0
-                st.session_state[started_key] = True
-                st.session_state[start_time_key] = time.time()
-                st.session_state[locked_key] = False
-                st.session_state[analysis_key] = None
-                if user_id:
-                    record_used_questions(user_id, [qn["id"] for qn in questions_new])
+        st.markdown("**Navigasi Nomor Soal**")
+        cols_nav = st.columns(5)
+        for i in range(len(questions)):
+            mark = "✅" if i in answers else ""
+            if cols_nav[i % 5].button(f"{i+1}{mark}", key=f"{prefix}_nav_{i}", use_container_width=True):
+                st.session_state[f"{prefix}_idx"] = i
                 st.rerun()
-        else:
-            st.warning("Kuota Try Out pada paket ini telah terpenuhi.")
+        st.caption(f"Terjawab: **{len(answers)} / {len(questions)}**")
