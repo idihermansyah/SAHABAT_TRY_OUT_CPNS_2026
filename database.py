@@ -372,8 +372,115 @@ def init_db() -> None:
             (DEFAULT_ADMIN_PASS, existing_admin["id"]),
         )
 
+    # 11. Tabel Sesi Perangkat Aktif (Maksimal 2 Perangkat Bersamaan)
+    _ensure_table_schema(
+        conn,
+        "active_sessions",
+        """
+        CREATE TABLE IF NOT EXISTS active_sessions (
+            token TEXT PRIMARY KEY,
+            user_id INTEGER NOT NULL,
+            device_info TEXT DEFAULT 'Web Browser',
+            last_seen TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+        """,
+        {
+            "user_id": "INTEGER NOT NULL DEFAULT 0",
+            "device_info": "TEXT DEFAULT 'Web Browser'",
+            "last_seen": "TEXT DEFAULT CURRENT_TIMESTAMP",
+        },
+    )
+
     commit_and_close(conn)
-    return True, token
+
+
+# ------------------------------------------------------------------------------
+# PENYIMPANAN & PEMUATAN GAMBAR BLOB PERMANEN (BANK SOAL MEDIA)
+# ------------------------------------------------------------------------------
+def save_question_image(file_bytes: bytes, filename: str = "img.png", mime_type: str = "image/png") -> str:
+    """Menyimpan gambar ke tabel bank_soal_media sebagai BLOB permanen dan mengembalikan URI dbmedia://."""
+    if not file_bytes:
+        return ""
+    media_id = uuid.uuid4().hex
+    conn = get_db_connection()
+    conn.execute(
+        "INSERT INTO bank_soal_media (media_id, filename, mime_type, data) VALUES (?, ?, ?, ?)",
+        (media_id, filename or "img.png", mime_type or "image/png", sqlite3.Binary(file_bytes)),
+    )
+    commit_and_close(conn)
+    return f"dbmedia://{media_id}"
+
+
+def load_question_image(ref: str) -> Optional[bytes]:
+    """Memuat bytes gambar dari database berdasarkan referensi dbmedia://<media_id>."""
+    if not ref or not isinstance(ref, str):
+        return None
+    ref = ref.strip()
+    if ref.startswith("dbmedia://"):
+        media_id = ref.replace("dbmedia://", "", 1).strip()
+        conn = get_db_connection()
+        row = conn.execute("SELECT data FROM bank_soal_media WHERE media_id=?", (media_id,)).fetchone()
+        conn.close()
+        return bytes(row["data"]) if row and row["data"] is not None else None
+    return None
+
+
+# ------------------------------------------------------------------------------
+# MANAJEMEN SESI MULTI-PERANGKAT (MAKSIMAL 2 PERANGKAT BERSAMAAN)
+# ------------------------------------------------------------------------------
+def _rebuild_active_sessions(conn: sqlite3.Connection) -> None:
+    """Membangun ulang tabel active_sessions jika skema lama bentrok tanpa menyentuh tabel lain."""
+    conn.execute("DROP TABLE IF EXISTS active_sessions")
+    conn.execute(
+        """
+        CREATE TABLE active_sessions (
+            token TEXT PRIMARY KEY,
+            user_id INTEGER NOT NULL,
+            device_info TEXT DEFAULT 'Web Browser',
+            last_seen TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+    )
+
+
+def register_device_session(user_id: int, max_devices: int = 2, device_info: str = "Web Browser") -> Tuple[bool, str]:
+    """Mendaftarkan sesi login perangkat baru (maksimal 2 perangkat aktif bersamaan per akun)."""
+    conn = get_db_connection()
+    now = datetime.utcnow()
+    cutoff = (now - timedelta(hours=24)).isoformat()
+    now_str = now.isoformat()
+    token = uuid.uuid4().hex
+
+    try:
+        conn.execute(
+            "DELETE FROM active_sessions WHERE last_seen < ? OR last_seen IS NULL OR last_seen = ''",
+            (cutoff,),
+        )
+        active_count = conn.execute(
+            "SELECT COUNT(*) FROM active_sessions WHERE user_id=?",
+            (user_id,),
+        ).fetchone()[0]
+        if active_count >= max_devices:
+            conn.close()
+            return (
+                False,
+                f"Login ditolak: Akun ini sudah aktif di {max_devices} perangkat sekaligus. "
+                "Silakan logout dari salah satu perangkat terlebih dahulu.",
+            )
+        conn.execute(
+            "INSERT INTO active_sessions (token, user_id, device_info, last_seen) VALUES (?, ?, ?, ?)",
+            (token, user_id, device_info, now_str),
+        )
+        commit_and_close(conn)
+        return True, token
+    except sqlite3.OperationalError:
+        _rebuild_active_sessions(conn)
+        conn.execute(
+            "INSERT INTO active_sessions (token, user_id, device_info, last_seen) VALUES (?, ?, ?, ?)",
+            (token, user_id, device_info, now_str),
+        )
+        commit_and_close(conn)
+        return True, token
 
 
 def release_device_session(token: str) -> None:
