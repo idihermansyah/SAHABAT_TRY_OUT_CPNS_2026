@@ -353,84 +353,23 @@ def init_db() -> None:
             ],
         )
 
-    commit_and_close(conn)
-
-
-# ------------------------------------------------------------------------------
-# MANAJEMEN GAMBAR BLOB (PERMANEN DI SQLITE)
-# ------------------------------------------------------------------------------
-def save_question_image(file_bytes: bytes, filename: str = "img.png", mime_type: str = "image/png") -> str:
-    """Menyimpan bytes gambar ke tabel bank_soal_media dan mengembalikan URI dbmedia://<id>."""
-    if not file_bytes:
-        return ""
-    media_id = uuid.uuid4().hex
-    conn = get_db_connection()
-    conn.execute(
-        "INSERT INTO bank_soal_media (media_id, filename, mime_type, data) VALUES (?, ?, ?, ?)",
-        (media_id, filename, mime_type, file_bytes),
-    )
-    commit_and_close(conn)
-    return f"dbmedia://{media_id}"
-
-
-def load_question_image(ref: str) -> Optional[bytes]:
-    """Membaca bytes gambar dari URI dbmedia://<id>."""
-    if not ref or not str(ref).startswith("dbmedia://"):
-        return None
-    media_id = str(ref).replace("dbmedia://", "").strip()
-    conn = get_db_connection()
-    row = conn.execute("SELECT data FROM bank_soal_media WHERE media_id=?", (media_id,)).fetchone()
-    conn.close()
-    return row["data"] if row else None
-
-
-# ------------------------------------------------------------------------------
-# MANAJEMEN SESI MULTI-PERANGKAT (KEBAL SKEMA DB LAMA)
-# ------------------------------------------------------------------------------
-def register_device_session(user_id: int, max_devices: int = 2, device_info: str = "Web Browser") -> Tuple[bool, str]:
-    """Membatasi 1 akun member hanya bisa login maksimal 2 perangkat bersamaan (kebal skema DB lama)."""
-    conn = get_db_connection()
-    now = datetime.now()
-    cutoff = (now - timedelta(hours=24)).strftime("%Y-%m-%d %H:%M:%S")
-    token = uuid.uuid4().hex
-    now_str = now.strftime("%Y-%m-%d %H:%M:%S")
-
-    def _rebuild_active_sessions() -> None:
-        conn.execute("DROP TABLE IF EXISTS active_sessions")
-        conn.execute("""
-            CREATE TABLE active_sessions (
-                token TEXT PRIMARY KEY,
-                user_id INTEGER NOT NULL,
-                device_info TEXT DEFAULT 'Web Browser',
-                last_seen TEXT NOT NULL,
-                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-            )
-        """)
-
-    try:
+    # Auto-Seed & Sinkron Akun Admin Default
+    existing_admin = conn.execute(
+        "SELECT id FROM users WHERE LOWER(TRIM(email)) = LOWER(TRIM(?))",
+        (DEFAULT_ADMIN_EMAIL,),
+    ).fetchone()
+    if not existing_admin:
         conn.execute(
-            "DELETE FROM active_sessions WHERE last_seen < ? OR last_seen IS NULL OR last_seen = ''",
-            (cutoff,),
+            """
+            INSERT INTO users (nama, email, no_wa, password, role, paket_pilihan, status_verifikasi)
+            VALUES (?, ?, ?, ?, 'Admin', 'HOTS & FR', 'Aktif')
+            """,
+            (DEFAULT_ADMIN_NAME, DEFAULT_ADMIN_EMAIL.lower(), PAYMENT_WA, DEFAULT_ADMIN_PASS),
         )
-        active_rows = conn.execute("SELECT token FROM active_sessions WHERE user_id=?", (user_id,)).fetchall()
-    except sqlite3.OperationalError:
-        _rebuild_active_sessions()
-        active_rows = []
-
-    if len(active_rows) >= max_devices:
-        conn.close()
-        return False, f"Akun ini sudah aktif di {max_devices} perangkat sekaligus. Silakan keluar dari salah satu perangkat terlebih dahulu."
-
-    try:
+    else:
         conn.execute(
-            "INSERT INTO active_sessions (token, user_id, device_info, last_seen) VALUES (?, ?, ?, ?)",
-            (token, user_id, device_info, now_str),
-        )
-    except sqlite3.OperationalError:
-        _rebuild_active_sessions()
-        conn.execute(
-            "INSERT INTO active_sessions (token, user_id, device_info, last_seen) VALUES (?, ?, ?, ?)",
-            (token, user_id, device_info, now_str),
+            "UPDATE users SET password=?, role='Admin', status_verifikasi='Aktif' WHERE id=?",
+            (DEFAULT_ADMIN_PASS, existing_admin["id"]),
         )
 
     commit_and_close(conn)

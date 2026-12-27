@@ -19,8 +19,8 @@ MAX_TWK = 150
 MAX_TIU = 175
 MAX_TKP = 225
 
-# Informasi Pembayaran & Kontak Resmi
-PAYMENT_BANK = "BRI / BSI"
+# Informasi Kontribusi Pengembangan Sistem & Kontak Resmi
+PAYMENT_BANK = "BRI 5733 0102 0163 535 | BSI 1171168879"
 PAYMENT_OWNER = "Idi Hermansyah"
 PAYMENT_WA = "0857-6822-9932"
 
