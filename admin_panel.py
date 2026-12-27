@@ -64,11 +64,12 @@ def render_admin_panel() -> None:
             commit_and_close(conn)
             st.rerun()
 
-        with st.expander("➕ Tambah / ✏️ Edit Member"):
-            edit_mem = df_m[df_m["id"] == selected_ids[0]].iloc[0] if len(selected_ids) == 1 else None
+        edit_mem = df_m[df_m["id"] == selected_ids[0]].iloc[0] if len(selected_ids) == 1 else None
+        mem_form_key = f"form_adm_mem_{int(edit_mem['id'])}" if edit_mem is not None else "form_adm_mem_new"
+        with st.expander("➕ Tambah / ✏️ Edit Member", expanded=(edit_mem is not None)):
             if edit_mem is not None:
                 st.info(f"Mode Edit Member ID #{int(edit_mem['id'])} — {edit_mem['nama']}")
-            with st.form("form_adm_mem"):
+            with st.form(mem_form_key):
                 m_nama = st.text_input("Nama Lengkap", value=str(edit_mem["nama"]) if edit_mem is not None else "")
                 m_email = st.text_input("Email", value=str(edit_mem["email"]) if edit_mem is not None else "")
                 m_wa = st.text_input("No. WhatsApp", value=str(edit_mem["no_wa"]) if edit_mem is not None else "")
@@ -112,11 +113,12 @@ def render_admin_panel() -> None:
             commit_and_close(conn)
             st.rerun()
 
-        with st.expander("➕ Tambah / ✏️ Edit Paket Try Out"):
-            edit_pkt = df_p[df_p["id"] == sel_p[0]].iloc[0] if len(sel_p) == 1 else None
+        edit_pkt = df_p[df_p["id"] == sel_p[0]].iloc[0] if len(sel_p) == 1 else None
+        pkt_form_key = f"form_adm_pkt_{int(edit_pkt['id'])}" if edit_pkt is not None else "form_adm_pkt_new"
+        with st.expander("➕ Tambah / ✏️ Edit Paket Try Out", expanded=(edit_pkt is not None)):
             if edit_pkt is not None:
                 st.info(f"Mode Edit Paket ID #{int(edit_pkt['id'])} — {edit_pkt['nama_paket']}")
-            with st.form("form_adm_pkt"):
+            with st.form(pkt_form_key):
                 kode = st.text_input("Kode Paket", value=str(edit_pkt["kode_paket"]) if edit_pkt is not None else "PKT-BARU")
                 nama = st.text_input("Nama Paket", value=str(edit_pkt["nama_paket"]) if edit_pkt is not None else "")
                 idx_tkt = TINGKAT_KESULITAN_LIST.index(edit_pkt["tingkat_kesulitan"]) if edit_pkt is not None and edit_pkt["tingkat_kesulitan"] in TINGKAT_KESULITAN_LIST else 0
@@ -278,89 +280,139 @@ def render_admin_panel() -> None:
             commit_and_close(conn)
             st.rerun()
 
-        with st.expander("➕ Tambah Soal Manual (Support Upload Gambar Pertanyaan, Opsi A–E & Penjelasan BLOB)"):
-            with st.form("form_adm_soal"):
-                kat = st.selectbox("Kategori", KATEGORI_SOAL_LIST)
-                tkt = st.selectbox("Tingkat Kesulitan", TINGKAT_KESULITAN_LIST)
-                pert = st.text_area("Pertanyaan")
-                f_q = st.file_uploader("Upload Gambar Pertanyaan", type=["png", "jpg", "jpeg"])
+        edit_soal = None
+        if len(sel_s) == 1:
+            conn = get_db_connection()
+            row_es = conn.execute("SELECT * FROM bank_soal WHERE id=?", (int(sel_s[0]),)).fetchone()
+            conn.close()
+            if row_es:
+                edit_soal = dict(row_es)
 
-                oa = st.text_input("Opsi A")
+        soal_form_key = f"form_adm_soal_{edit_soal['id']}" if edit_soal is not None else "form_adm_soal_new"
+        with st.expander("➕ Tambah / ✏️ Edit Soal Manual (Support Upload Gambar Pertanyaan, Opsi A–E & Penjelasan BLOB)", expanded=(edit_soal is not None)):
+            if edit_soal is not None:
+                st.info(f"Mode Edit Soal ID #{edit_soal['id']} — Ubah data di bawah lalu klik **Simpan Perubahan Soal**.")
+            with st.form(soal_form_key):
+                idx_kat = KATEGORI_SOAL_LIST.index(edit_soal["kategori"]) if edit_soal and edit_soal.get("kategori") in KATEGORI_SOAL_LIST else 0
+                kat = st.selectbox("Kategori", KATEGORI_SOAL_LIST, index=idx_kat)
+                idx_tkt = TINGKAT_KESULITAN_LIST.index(edit_soal["tingkat_kesulitan"]) if edit_soal and edit_soal.get("tingkat_kesulitan") in TINGKAT_KESULITAN_LIST else 0
+                tkt = st.selectbox("Tingkat Kesulitan", TINGKAT_KESULITAN_LIST, index=idx_tkt)
+                pert = st.text_area("Pertanyaan", value=str(edit_soal.get("pertanyaan", "")) if edit_soal else "")
+                f_q = st.file_uploader("Upload Gambar Pertanyaan (kosongkan jika tidak mengubah gambar)", type=["png", "jpg", "jpeg"])
+
+                oa = st.text_input("Opsi A", value=str(edit_soal.get("opsi_a", "")) if edit_soal else "")
                 f_a = st.file_uploader("Gambar Opsi A", type=["png", "jpg", "jpeg"])
-                ob = st.text_input("Opsi B")
+                ob = st.text_input("Opsi B", value=str(edit_soal.get("opsi_b", "")) if edit_soal else "")
                 f_b = st.file_uploader("Gambar Opsi B", type=["png", "jpg", "jpeg"])
-                oc = st.text_input("Opsi C")
+                oc = st.text_input("Opsi C", value=str(edit_soal.get("opsi_c", "")) if edit_soal else "")
                 f_c = st.file_uploader("Gambar Opsi C", type=["png", "jpg", "jpeg"])
-                od = st.text_input("Opsi D")
+                od = st.text_input("Opsi D", value=str(edit_soal.get("opsi_d", "")) if edit_soal else "")
                 f_d = st.file_uploader("Gambar Opsi D", type=["png", "jpg", "jpeg"])
-                oe = st.text_input("Opsi E")
+                oe = st.text_input("Opsi E", value=str(edit_soal.get("opsi_e", "")) if edit_soal else "")
                 f_e = st.file_uploader("Gambar Opsi E", type=["png", "jpg", "jpeg"])
 
-                kunci = st.selectbox("Kunci", ["A", "B", "C", "D", "E"])
-                bobot_nilai = st.number_input("Bobot_nilai", min_value=0, max_value=5, value=5)
-                pemb = st.text_area("Penjelasan Jawaban Benar")
+                opsi_kunci = ["A", "B", "C", "D", "E"]
+                idx_kunci = opsi_kunci.index(str(edit_soal.get("kunci_jawaban", "A")).upper()) if edit_soal and str(edit_soal.get("kunci_jawaban", "A")).upper() in opsi_kunci else 0
+                kunci = st.selectbox("Kunci", opsi_kunci, index=idx_kunci)
+                bobot_default = int(edit_soal.get(f"skor_{opsi_kunci[idx_kunci].lower()}", 5) or 5) if edit_soal else 5
+                bobot_nilai = st.number_input("Bobot_nilai", min_value=0, max_value=5, value=bobot_default)
+                pemb = st.text_area("Penjelasan Jawaban Benar", value=str(edit_soal.get("pembahasan", "")) if edit_soal else "")
                 f_p = st.file_uploader("Gambar Penjelasan Jawaban Benar", type=["png", "jpg", "jpeg"])
 
-                if st.form_submit_button("💾 Simpan Soal"):
-                    g_q = save_question_image(f_q.read(), f_q.name, f_q.type) if f_q else ""
-                    g_a = save_question_image(f_a.read(), f_a.name, f_a.type) if f_a else ""
-                    g_b = save_question_image(f_b.read(), f_b.name, f_b.type) if f_b else ""
-                    g_c = save_question_image(f_c.read(), f_c.name, f_c.type) if f_c else ""
-                    g_d = save_question_image(f_d.read(), f_d.name, f_d.type) if f_d else ""
-                    g_e = save_question_image(f_e.read(), f_e.name, f_e.type) if f_e else ""
-                    g_p = save_question_image(f_p.read(), f_p.name, f_p.type) if f_p else ""
+                if st.form_submit_button("💾 Simpan Perubahan Soal" if edit_soal is not None else "💾 Simpan Soal"):
+                    g_q = save_question_image(f_q.read(), f_q.name, f_q.type) if f_q else (edit_soal.get("gambar_pertanyaan", "") if edit_soal else "")
+                    g_a = save_question_image(f_a.read(), f_a.name, f_a.type) if f_a else (edit_soal.get("gambar_a", "") if edit_soal else "")
+                    g_b = save_question_image(f_b.read(), f_b.name, f_b.type) if f_b else (edit_soal.get("gambar_b", "") if edit_soal else "")
+                    g_c = save_question_image(f_c.read(), f_c.name, f_c.type) if f_c else (edit_soal.get("gambar_c", "") if edit_soal else "")
+                    g_d = save_question_image(f_d.read(), f_d.name, f_d.type) if f_d else (edit_soal.get("gambar_d", "") if edit_soal else "")
+                    g_e = save_question_image(f_e.read(), f_e.name, f_e.type) if f_e else (edit_soal.get("gambar_e", "") if edit_soal else "")
+                    g_p = save_question_image(f_p.read(), f_p.name, f_p.type) if f_p else (edit_soal.get("gambar_pembahasan", "") if edit_soal else "")
 
-                    sa = bobot_nilai if kunci == "A" else 0
-                    sb = bobot_nilai if kunci == "B" else 0
-                    sc = bobot_nilai if kunci == "C" else 0
-                    sd = bobot_nilai if kunci == "D" else 0
-                    se = bobot_nilai if kunci == "E" else 0
+                    sa = bobot_nilai if kunci == "A" else (int(edit_soal.get("skor_a", 0) or 0) if edit_soal and kat == "TKP" else 0)
+                    sb = bobot_nilai if kunci == "B" else (int(edit_soal.get("skor_b", 0) or 0) if edit_soal and kat == "TKP" else 0)
+                    sc = bobot_nilai if kunci == "C" else (int(edit_soal.get("skor_c", 0) or 0) if edit_soal and kat == "TKP" else 0)
+                    sd = bobot_nilai if kunci == "D" else (int(edit_soal.get("skor_d", 0) or 0) if edit_soal and kat == "TKP" else 0)
+                    se = bobot_nilai if kunci == "E" else (int(edit_soal.get("skor_e", 0) or 0) if edit_soal and kat == "TKP" else 0)
 
                     conn = get_db_connection()
-                    conn.execute(
-                        """
-                        INSERT INTO bank_soal (
-                            kategori, tingkat_kesulitan, pertanyaan, gambar_pertanyaan,
-                            opsi_a, opsi_b, opsi_c, opsi_d, opsi_e,
-                            gambar_a, gambar_b, gambar_c, gambar_d, gambar_e,
-                            kunci_jawaban, skor_a, skor_b, skor_c, skor_d, skor_e,
-                            pembahasan, gambar_pembahasan
+                    if edit_soal is not None:
+                        conn.execute(
+                            """
+                            UPDATE bank_soal SET
+                                kategori=?, tingkat_kesulitan=?, pertanyaan=?, gambar_pertanyaan=?,
+                                opsi_a=?, opsi_b=?, opsi_c=?, opsi_d=?, opsi_e=?,
+                                gambar_a=?, gambar_b=?, gambar_c=?, gambar_d=?, gambar_e=?,
+                                kunci_jawaban=?, skor_a=?, skor_b=?, skor_c=?, skor_d=?, skor_e=?,
+                                pembahasan=?, gambar_pembahasan=?
+                            WHERE id=?
+                            """,
+                            (kat, tkt, pert, g_q, oa, ob, oc, od, oe, g_a, g_b, g_c, g_d, g_e, kunci, sa, sb, sc, sd, se, pemb, g_p, int(edit_soal["id"])),
                         )
-                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-                        """,
-                        (kat, tkt, pert, g_q, oa, ob, oc, od, oe, g_a, g_b, g_c, g_d, g_e, kunci, sa, sb, sc, sd, se, pemb, g_p),
-                    )
+                        st.success(f"Soal ID #{edit_soal['id']} berhasil diperbarui!")
+                    else:
+                        conn.execute(
+                            """
+                            INSERT INTO bank_soal (
+                                kategori, tingkat_kesulitan, pertanyaan, gambar_pertanyaan,
+                                opsi_a, opsi_b, opsi_c, opsi_d, opsi_e,
+                                gambar_a, gambar_b, gambar_c, gambar_d, gambar_e,
+                                kunci_jawaban, skor_a, skor_b, skor_c, skor_d, skor_e,
+                                pembahasan, gambar_pembahasan
+                            )
+                            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                            """,
+                            (kat, tkt, pert, g_q, oa, ob, oc, od, oe, g_a, g_b, g_c, g_d, g_e, kunci, sa, sb, sc, sd, se, pemb, g_p),
+                        )
+                        st.success("Soal dan seluruh gambar berhasil disimpan ke database!")
                     commit_and_close(conn)
-                    st.success("Soal dan seluruh gambar berhasil disimpan ke database!")
                     st.rerun()
 
     # 4. BERITA & PENGUMUMAN
     with tabs[3]:
         conn = get_db_connection()
-        df_b = pd.read_sql_query("SELECT * FROM berita_pengumuman ORDER BY id DESC", conn)
+        df_b = safe_read_sql("SELECT * FROM berita_pengumuman ORDER BY id DESC", conn)
         conn.close()
-        sel_b = _render_crud_table("adm_ber", df_b)
-        c1, c2 = st.columns(2)
-        if c1.button("🗑️ Hapus Terpilih", key="adm_ber_del") and sel_b:
+        sel_b = _render_crud_table("adm_news", df_b)
+        b1, b2 = st.columns(2)
+        if b1.button("🗑️ Hapus Terpilih", key="adm_news_del") and sel_b:
             conn = get_db_connection()
             conn.executemany("DELETE FROM berita_pengumuman WHERE id=?", [(i,) for i in sel_b])
-        with st.expander("➕ Tambah Berita / ✏️ Edit Pengumuman"):
-            edit_ber = df_b[df_b["id"] == sel_b[0]].iloc[0] if len(sel_b) == 1 else None
-            if edit_ber is not None:
-                st.info(f"Mode Edit ID #{int(edit_ber['id'])} — {edit_ber['judul']}")
-            with st.form("form_adm_ber"):
+            commit_and_close(conn)
+            st.rerun()
+        if b2.button("🔥 Hapus Semua Berita", key="adm_news_delall"):
+            conn = get_db_connection()
+            conn.execute("DELETE FROM berita_pengumuman")
+            commit_and_close(conn)
+            st.rerun()
+
+        edit_b = df_b[df_b["id"] == sel_b[0]].iloc[0] if len(sel_b) == 1 else None
+        news_form_key = f"form_adm_news_{int(edit_b['id'])}" if edit_b is not None else "form_adm_news_new"
+        with st.expander("➕ Tambah / ✏️ Edit Berita & Pengumuman", expanded=(edit_b is not None)):
+            if edit_b is not None:
+                st.info(f"Mode Edit Berita ID #{int(edit_b['id'])} — {edit_b['judul']}")
+            with st.form(news_form_key):
                 tipe_opts = ["Berita", "Pengumuman"]
-                idx_tp = tipe_opts.index(edit_ber["tipe"]) if edit_ber is not None and edit_ber["tipe"] in tipe_opts else 0
-                tipe = st.selectbox("Tipe", tipe_opts, index=idx_tp)
-                judul = st.text_input("Judul", value=str(edit_ber["judul"]) if edit_ber is not None else "")
-                isi = st.text_area("Isi Konten", value=str(edit_ber["isi"]) if edit_ber is not None else "")
-                if st.form_submit_button("💾 Simpan Perubahan" if edit_ber is not None else "💾 Publikasikan"):
+                idx_tp = tipe_opts.index(edit_b["tipe"]) if edit_b is not None and edit_b["tipe"] in tipe_opts else 0
+                b_tipe = st.selectbox("Tipe", tipe_opts, index=idx_tp)
+                b_judul = st.text_input("Judul", value=str(edit_b["judul"]) if edit_b is not None else "")
+                b_isi = st.text_area("Isi Konten", value=str(edit_b["isi"]) if edit_b is not None else "")
+                st_opts = ["Publik", "Draft"]
+                idx_st = st_opts.index(edit_b["status"]) if edit_b is not None and edit_b["status"] in st_opts else 0
+                b_status = st.selectbox("Status", st_opts, index=idx_st)
+                if st.form_submit_button("💾 Simpan Perubahan Berita" if edit_b is not None else "💾 Tambah Berita"):
                     conn = get_db_connection()
-                    if edit_ber is not None:
-                        conn.execute("UPDATE berita_pengumuman SET tipe=?, judul=?, isi=? WHERE id=?", (tipe, judul.strip(), isi.strip(), int(edit_ber["id"])))
+                    if edit_b is not None:
+                        conn.execute(
+                            "UPDATE berita_pengumuman SET tipe=?, judul=?, isi=?, status=? WHERE id=?",
+                            (b_tipe, b_judul.strip(), b_isi.strip(), b_status, int(edit_b["id"])),
+                        )
                     else:
-                        conn.execute("INSERT INTO berita_pengumuman (tipe, judul, isi, status) VALUES (?,?,?, 'Publik')", (tipe, judul.strip(), isi.strip()))
+                        conn.execute(
+                            "INSERT INTO berita_pengumuman (tipe, judul, isi, status) VALUES (?,?,?,?)",
+                            (b_tipe, b_judul.strip(), b_isi.strip(), b_status),
+                        )
                     commit_and_close(conn)
+                    st.success("Berita/pengumuman berhasil disimpan.")
                     st.rerun()
 
     # 5. PEMBAYARAN & VERIFIKASI
@@ -403,6 +455,26 @@ def render_admin_panel() -> None:
             conn.execute("DELETE FROM pesanan_paket")
             commit_and_close(conn)
             st.rerun()
+
+        edit_pay = df_pay[df_pay["id"] == sel_pay[0]].iloc[0] if len(sel_pay) == 1 else None
+        pay_form_key = f"form_adm_pay_{int(edit_pay['id'])}" if edit_pay is not None else "form_adm_pay_new"
+        if edit_pay is not None:
+            with st.expander("✏️ Edit Pesanan / Status Pembayaran", expanded=True):
+                st.info(f"Mode Edit Pesanan ID #{int(edit_pay['id'])} — {edit_pay['nama']} ({edit_pay['nama_paket']})")
+                with st.form(pay_form_key):
+                    p_nom = st.number_input("Nominal (Rp)", min_value=0, value=int(edit_pay["nominal"] or 0))
+                    p_opts = ["Menunggu Verifikasi", "Terverifikasi", "Ditolak"]
+                    idx_p = p_opts.index(edit_pay["status"]) if edit_pay["status"] in p_opts else 0
+                    p_st = st.selectbox("Status Pembayaran", p_opts, index=idx_p)
+                    if st.form_submit_button("💾 Simpan Perubahan Pesanan"):
+                        conn = get_db_connection()
+                        conn.execute(
+                            "UPDATE pesanan_paket SET nominal=?, status=? WHERE id=?",
+                            (int(p_nom), p_st, int(edit_pay["id"])),
+                        )
+                        commit_and_close(conn)
+                        st.success("Data pesanan berhasil diperbarui.")
+                        st.rerun()
 
     # 6. DATA INDUK SISTEM
     with tabs[5]:
