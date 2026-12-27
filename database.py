@@ -127,6 +127,178 @@ def init_db() -> None:
         },
     )
 
+    # 3. Tabel Bank Soal
+    _ensure_table_schema(
+        conn,
+        "bank_soal",
+        """
+        CREATE TABLE IF NOT EXISTS bank_soal (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            kategori TEXT DEFAULT 'TWK',
+            tingkat_kesulitan TEXT DEFAULT 'Basic / Standard',
+            pertanyaan TEXT DEFAULT '',
+            gambar_pertanyaan TEXT DEFAULT '',
+            opsi_a TEXT DEFAULT '',
+            opsi_b TEXT DEFAULT '',
+            opsi_c TEXT DEFAULT '',
+            opsi_d TEXT DEFAULT '',
+            opsi_e TEXT DEFAULT '',
+            gambar_a TEXT DEFAULT '',
+            gambar_b TEXT DEFAULT '',
+            gambar_c TEXT DEFAULT '',
+            gambar_d TEXT DEFAULT '',
+            gambar_e TEXT DEFAULT '',
+            kunci_jawaban TEXT DEFAULT 'A',
+            skor_a INTEGER DEFAULT 0,
+            skor_b INTEGER DEFAULT 0,
+            skor_c INTEGER DEFAULT 0,
+            skor_d INTEGER DEFAULT 0,
+            skor_e INTEGER DEFAULT 0,
+            pembahasan TEXT DEFAULT '',
+            gambar_pembahasan TEXT DEFAULT ''
+        )
+        """,
+        {
+            "kategori": "TEXT DEFAULT 'TWK'",
+            "tingkat_kesulitan": "TEXT DEFAULT 'Basic / Standard'",
+            "pertanyaan": "TEXT DEFAULT ''",
+            "gambar_pertanyaan": "TEXT DEFAULT ''",
+            "opsi_a": "TEXT DEFAULT ''",
+            "opsi_b": "TEXT DEFAULT ''",
+            "opsi_c": "TEXT DEFAULT ''",
+            "opsi_d": "TEXT DEFAULT ''",
+            "opsi_e": "TEXT DEFAULT ''",
+            "gambar_a": "TEXT DEFAULT ''",
+            "gambar_b": "TEXT DEFAULT ''",
+            "gambar_c": "TEXT DEFAULT ''",
+            "gambar_d": "TEXT DEFAULT ''",
+            "gambar_e": "TEXT DEFAULT ''",
+            "kunci_jawaban": "TEXT DEFAULT 'A'",
+            "skor_a": "INTEGER DEFAULT 0",
+            "skor_b": "INTEGER DEFAULT 0",
+            "skor_c": "INTEGER DEFAULT 0",
+            "skor_d": "INTEGER DEFAULT 0",
+            "skor_e": "INTEGER DEFAULT 0",
+            "pembahasan": "TEXT DEFAULT ''",
+            "gambar_pembahasan": "TEXT DEFAULT ''",
+        },
+    )
+
+    # 4. Tabel Media Gambar BLOB Permanen
+    _ensure_table_schema(
+        conn,
+        "bank_soal_media",
+        """
+        CREATE TABLE IF NOT EXISTS bank_soal_media (
+            media_id TEXT PRIMARY KEY,
+            filename TEXT DEFAULT 'img.png',
+            mime_type TEXT DEFAULT 'image/png',
+            data BLOB NOT NULL,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+        """,
+        {
+            "filename": "TEXT DEFAULT 'img.png'",
+            "mime_type": "TEXT DEFAULT 'image/png'",
+            "created_at": "TEXT DEFAULT CURRENT_TIMESTAMP",
+        },
+    )
+
+    # 5. Tabel Pesanan Paket (Pembayaran & Verifikasi)
+    _ensure_table_schema(
+        conn,
+        "pesanan_paket",
+        """
+        CREATE TABLE IF NOT EXISTS pesanan_paket (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            paket_id INTEGER NOT NULL,
+            nominal INTEGER DEFAULT 0,
+            status TEXT DEFAULT 'Menunggu Verifikasi',
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+        """,
+        {
+            "nominal": "INTEGER DEFAULT 0",
+            "status": "TEXT DEFAULT 'Menunggu Verifikasi'",
+            "created_at": "TEXT DEFAULT CURRENT_TIMESTAMP",
+        },
+    )
+
+    # 6. Tabel Multi-Paket Aktif Member
+    _ensure_table_schema(
+        conn,
+        "member_paket_aktif",
+        """
+        CREATE TABLE IF NOT EXISTS member_paket_aktif (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            paket_id INTEGER NOT NULL,
+            kuota_total INTEGER DEFAULT 1,
+            kuota_terpakai INTEGER DEFAULT 0,
+            status TEXT DEFAULT 'Aktif',
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+        """,
+        {
+            "kuota_total": "INTEGER DEFAULT 1",
+            "kuota_terpakai": "INTEGER DEFAULT 0",
+            "status": "TEXT DEFAULT 'Aktif'",
+            "created_at": "TEXT DEFAULT CURRENT_TIMESTAMP",
+        },
+    )
+
+    # 7. Tabel Riwayat Ujian CAT
+    _ensure_table_schema(
+        conn,
+        "riwayat_ujian",
+        """
+        CREATE TABLE IF NOT EXISTS riwayat_ujian (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            paket_nama TEXT DEFAULT '',
+            tingkat_kesulitan TEXT DEFAULT '',
+            skor_twk INTEGER DEFAULT 0,
+            skor_tiu INTEGER DEFAULT 0,
+            skor_tkp INTEGER DEFAULT 0,
+            skor_total INTEGER DEFAULT 0,
+            status_lulus TEXT DEFAULT '',
+            durasi_detik INTEGER DEFAULT 0,
+            detail_json TEXT DEFAULT '{}',
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+        """,
+        {
+            "paket_nama": "TEXT DEFAULT ''",
+            "tingkat_kesulitan": "TEXT DEFAULT ''",
+            "skor_twk": "INTEGER DEFAULT 0",
+            "skor_tiu": "INTEGER DEFAULT 0",
+            "skor_tkp": "INTEGER DEFAULT 0",
+            "skor_total": "INTEGER DEFAULT 0",
+            "status_lulus": "TEXT DEFAULT ''",
+            "durasi_detik": "INTEGER DEFAULT 0",
+            "detail_json": "TEXT DEFAULT '{}'",
+            "created_at": "TEXT DEFAULT CURRENT_TIMESTAMP",
+        },
+    )
+
+    # 8. Tabel Riwayat Soal User (Anti-Duplikasi Antar Sesi)
+    _ensure_table_schema(
+        conn,
+        "riwayat_soal_user",
+        """
+        CREATE TABLE IF NOT EXISTS riwayat_soal_user (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            soal_id INTEGER NOT NULL,
+            used_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+        """,
+        {
+            "used_at": "TEXT DEFAULT CURRENT_TIMESTAMP",
+        },
+    )
+
     # 9. Tabel Berita & Pengumuman
     _ensure_table_schema(
         conn,

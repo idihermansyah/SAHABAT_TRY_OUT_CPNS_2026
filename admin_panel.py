@@ -5,7 +5,7 @@ import pandas as pd
 import streamlit as st
 
 from config_regulasi import KATEGORI_SOAL_LIST, TINGKAT_KESULITAN_LIST
-from database import commit_and_close, get_db_connection, save_question_image
+from database import commit_and_close, get_db_connection, safe_read_sql, save_question_image
 
 
 def _render_crud_table(key_prefix: str, df: pd.DataFrame, id_col: str = "id"):
@@ -241,7 +241,7 @@ def render_admin_panel() -> None:
     # 5. PEMBAYARAN & VERIFIKASI
     with tabs[4]:
         conn = get_db_connection()
-        df_pay = pd.read_sql_query(
+        df_pay = safe_read_sql(
             """
             SELECT p.id, u.nama, u.email, pk.nama_paket, p.nominal, p.status, p.user_id, p.paket_id, pk.jumlah_tryout
             FROM pesanan_paket p
