@@ -1,0 +1,5 @@
+PANDUAN UPDATE AMAN (TANPA MENGGANGGU DATA)
+==========================================
+Folder ini TIDAK menyertakan file sahabat_cpns_2026.db agar seluruh data
+member, pesanan, riwayat ujian, dan gambar BLOB yang sudah masuk TIDAK tertimpa.
+Cukup unggah seluruh file .py dan requirements.txt ini ke repository/server Anda.
