@@ -122,13 +122,25 @@ def render_admin_panel() -> None:
     # 3. BANK SOAL & IMPOR EXCEL (DENGAN TEMPLATE CSV & UPLOAD GAMBAR BLOB)
     with tabs[2]:
         tpl_df = pd.DataFrame([{
+            "Pilihan Paket": "Paket Premium",
             "kategori": "TWK",
             "tingkat_kesulitan": "Basic / Standard",
             "pertanyaan": "Contoh pertanyaan?",
-            "opsi_a": "Opsi A", "opsi_b": "Opsi B", "opsi_c": "Opsi C", "opsi_d": "Opsi D", "opsi_e": "Opsi E",
-            "kunci_jawaban": "A",
-            "skor_a": 5, "skor_b": 0, "skor_c": 0, "skor_d": 0, "skor_e": 0,
-            "pembahasan": "Pembahasan contoh.",
+            "Upload_Gambar_Pertanyaan": "",
+            "opsi_a": "Opsi A",
+            "Gambar_opsi_a": "",
+            "opsi_b": "Opsi B",
+            "Gambar_opsi_b": "",
+            "opsi_c": "Opsi C",
+            "Gambar_opsi_c": "",
+            "opsi_d": "Opsi D",
+            "Gambar_opsi_d": "",
+            "opsi_e": "Opsi E",
+            "Gambar_opsi_e": "",
+            "kunci": "A",
+            "Bobot_nilai": "5",
+            "penjelasan": "Pembahasan contoh.",
+            "Gambar_opsi_penjelasan": "",
         }])
         st.download_button(
             "📥 Download Template Bank Soal (CSV/Excel)",
@@ -144,21 +156,48 @@ def render_admin_panel() -> None:
             df_imp.columns = [str(c).strip().lower() for c in df_imp.columns]
             conn = get_db_connection()
             for _, row in df_imp.iterrows():
+                kunci_val = str(row.get("kunci", row.get("kunci_jawaban", "A"))).upper().strip()
+                bobot_raw = str(row.get("bobot_nilai", "")).strip()
+                skor_a = int(row.get("skor_a", 0) or 0)
+                skor_b = int(row.get("skor_b", 0) or 0)
+                skor_c = int(row.get("skor_c", 0) or 0)
+                skor_d = int(row.get("skor_d", 0) or 0)
+                skor_e = int(row.get("skor_e", 0) or 0)
+                if bobot_raw.isdigit():
+                    b_int = int(bobot_raw)
+                    if kunci_val == "A": skor_a = b_int
+                    elif kunci_val == "B": skor_b = b_int
+                    elif kunci_val == "C": skor_c = b_int
+                    elif kunci_val == "D": skor_d = b_int
+                    elif kunci_val == "E": skor_e = b_int
+
                 conn.execute(
                     """
-                    INSERT INTO bank_soal (kategori, tingkat_kesulitan, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci_jawaban, skor_a, skor_b, skor_c, skor_d, skor_e, pembahasan)
-                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    INSERT INTO bank_soal (
+                        kategori, tingkat_kesulitan, pertanyaan, gambar_pertanyaan,
+                        opsi_a, opsi_b, opsi_c, opsi_d, opsi_e,
+                        gambar_a, gambar_b, gambar_c, gambar_d, gambar_e,
+                        kunci_jawaban, skor_a, skor_b, skor_c, skor_d, skor_e,
+                        pembahasan, gambar_pembahasan
+                    )
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                     """,
                     (
                         str(row.get("kategori", "TWK")).upper(),
                         str(row.get("tingkat_kesulitan", "Basic / Standard")),
                         str(row.get("pertanyaan", "")),
+                        str(row.get("upload_gambar_pertanyaan", row.get("gambar_pertanyaan", "")) or ""),
                         str(row.get("opsi_a", "")), str(row.get("opsi_b", "")), str(row.get("opsi_c", "")),
                         str(row.get("opsi_d", "")), str(row.get("opsi_e", "")),
-                        str(row.get("kunci_jawaban", "A")).upper(),
-                        int(row.get("skor_a", 0) or 0), int(row.get("skor_b", 0) or 0), int(row.get("skor_c", 0) or 0),
-                        int(row.get("skor_d", 0) or 0), int(row.get("skor_e", 0) or 0),
-                        str(row.get("pembahasan", "")),
+                        str(row.get("gambar_opsi_a", row.get("gambar_a", "")) or ""),
+                        str(row.get("gambar_opsi_b", row.get("gambar_b", "")) or ""),
+                        str(row.get("gambar_opsi_c", row.get("gambar_c", "")) or ""),
+                        str(row.get("gambar_opsi_d", row.get("gambar_d", "")) or ""),
+                        str(row.get("gambar_opsi_e", row.get("gambar_e", "")) or ""),
+                        kunci_val,
+                        skor_a, skor_b, skor_c, skor_d, skor_e,
+                        str(row.get("penjelasan", row.get("pembahasan", "")) or ""),
+                        str(row.get("gambar_opsi_penjelasan", row.get("gambar_pembahasan", "")) or ""),
                     ),
                 )
             commit_and_close(conn)
@@ -166,7 +205,7 @@ def render_admin_panel() -> None:
             st.rerun()
 
         conn = get_db_connection()
-        df_s = pd.read_sql_query("SELECT id, kategori, tingkat_kesulitan, pertanyaan, kunci_jawaban FROM bank_soal ORDER BY id DESC", conn)
+        df_s = safe_read_sql("SELECT id, kategori, tingkat_kesulitan, pertanyaan, kunci_jawaban FROM bank_soal ORDER BY id DESC", conn)
         conn.close()
         sel_s = _render_crud_table("adm_soal", df_s)
         c1, c2 = st.columns(2)
@@ -181,32 +220,60 @@ def render_admin_panel() -> None:
             commit_and_close(conn)
             st.rerun()
 
-        with st.expander("➕ Tambah Soal Manual (Support Gambar BLOB)"):
+        with st.expander("➕ Tambah Soal Manual (Support Upload Gambar Pertanyaan, Opsi A–E & Penjelasan BLOB)"):
             with st.form("form_adm_soal"):
                 kat = st.selectbox("Kategori", KATEGORI_SOAL_LIST)
                 tkt = st.selectbox("Tingkat Kesulitan", TINGKAT_KESULITAN_LIST)
                 pert = st.text_area("Pertanyaan")
-                f_q = st.file_uploader("Gambar Pertanyaan (Opsional)", type=["png", "jpg", "jpeg"])
+                f_q = st.file_uploader("Upload Gambar Pertanyaan", type=["png", "jpg", "jpeg"])
+
                 oa = st.text_input("Opsi A")
+                f_a = st.file_uploader("Gambar Opsi A", type=["png", "jpg", "jpeg"])
                 ob = st.text_input("Opsi B")
+                f_b = st.file_uploader("Gambar Opsi B", type=["png", "jpg", "jpeg"])
                 oc = st.text_input("Opsi C")
+                f_c = st.file_uploader("Gambar Opsi C", type=["png", "jpg", "jpeg"])
                 od = st.text_input("Opsi D")
+                f_d = st.file_uploader("Gambar Opsi D", type=["png", "jpg", "jpeg"])
                 oe = st.text_input("Opsi E")
-                kunci = st.selectbox("Kunci Jawaban", ["A", "B", "C", "D", "E"])
-                pemb = st.text_area("Pembahasan")
-                f_p = st.file_uploader("Gambar Pembahasan (Opsional)", type=["png", "jpg", "jpeg"])
+                f_e = st.file_uploader("Gambar Opsi E", type=["png", "jpg", "jpeg"])
+
+                kunci = st.selectbox("Kunci", ["A", "B", "C", "D", "E"])
+                bobot_nilai = st.number_input("Bobot_nilai", min_value=0, max_value=5, value=5)
+                pemb = st.text_area("Penjelasan Jawaban Benar")
+                f_p = st.file_uploader("Gambar Penjelasan Jawaban Benar", type=["png", "jpg", "jpeg"])
+
                 if st.form_submit_button("💾 Simpan Soal"):
                     g_q = save_question_image(f_q.read(), f_q.name, f_q.type) if f_q else ""
+                    g_a = save_question_image(f_a.read(), f_a.name, f_a.type) if f_a else ""
+                    g_b = save_question_image(f_b.read(), f_b.name, f_b.type) if f_b else ""
+                    g_c = save_question_image(f_c.read(), f_c.name, f_c.type) if f_c else ""
+                    g_d = save_question_image(f_d.read(), f_d.name, f_d.type) if f_d else ""
+                    g_e = save_question_image(f_e.read(), f_e.name, f_e.type) if f_e else ""
                     g_p = save_question_image(f_p.read(), f_p.name, f_p.type) if f_p else ""
+
+                    sa = bobot_nilai if kunci == "A" else 0
+                    sb = bobot_nilai if kunci == "B" else 0
+                    sc = bobot_nilai if kunci == "C" else 0
+                    sd = bobot_nilai if kunci == "D" else 0
+                    se = bobot_nilai if kunci == "E" else 0
+
                     conn = get_db_connection()
                     conn.execute(
                         """
-                        INSERT INTO bank_soal (kategori, tingkat_kesulitan, pertanyaan, gambar_pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci_jawaban, pembahasan, gambar_pembahasan)
-                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+                        INSERT INTO bank_soal (
+                            kategori, tingkat_kesulitan, pertanyaan, gambar_pertanyaan,
+                            opsi_a, opsi_b, opsi_c, opsi_d, opsi_e,
+                            gambar_a, gambar_b, gambar_c, gambar_d, gambar_e,
+                            kunci_jawaban, skor_a, skor_b, skor_c, skor_d, skor_e,
+                            pembahasan, gambar_pembahasan
+                        )
+                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                         """,
-                        (kat, tkt, pert, g_q, oa, ob, oc, od, oe, kunci, pemb, g_p),
+                        (kat, tkt, pert, g_q, oa, ob, oc, od, oe, g_a, g_b, g_c, g_d, g_e, kunci, sa, sb, sc, sd, se, pemb, g_p),
                     )
                     commit_and_close(conn)
+                    st.success("Soal dan seluruh gambar berhasil disimpan ke database!")
                     st.rerun()
 
     # 4. BERITA & PENGUMUMAN
