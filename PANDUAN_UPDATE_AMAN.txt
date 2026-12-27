@@ -1,4 +1,0 @@
-PANDUAN UPDATE TANPA MENGGANGGU DATA:
-1. Upload seluruh file Python (.py) dan requirements.txt dari folder ini ke repositori GitHub / WebHosting.
-2. JANGAN menghapus atau menimpa file 'sahabat_cpns_2026.db' yang sudah berjalan di server.
-3. Setelah restart/reboot aplikasi, database.py otomatis menjalankan migrasi skema aman (_ensure_table_schema).
