@@ -151,25 +151,61 @@ def render_admin_panel() -> None:
 
         uploaded_xls = st.file_uploader("Impor Bank Soal (.csv / .xlsx)", type=["csv", "xlsx"])
         if uploaded_xls and st.button("⬆️ Proses Impor Soal"):
+            import os
+            import re
+            from pathlib import Path
+
             df_imp = pd.read_csv(uploaded_xls) if uploaded_xls.name.endswith(".csv") else pd.read_excel(uploaded_xls)
             # Normalisasi kolom case-insensitive
             df_imp.columns = [str(c).strip().lower() for c in df_imp.columns]
+
+            # Lokasi folder gambar default di Google Drive
+            IMG_DIR = Path("/content/drive/MyDrive/Try Out CPNS PGA/Bank Soal/Bank Gambar")
+
+            def _resolve_img_ref(val) -> str:
+                if val is None or str(val).strip() in ("", "nan", "None"):
+                    return ""
+                s = str(val).strip()
+                if s.startswith("dbmedia://"):
+                    return s
+                p = IMG_DIR / s
+                if p.exists() and p.is_file():
+                    mime = "image/png" if p.suffix.lower() == ".png" else "image/jpeg"
+                    return save_question_image(p.read_bytes(), p.name, mime)
+                return s
+
+            def _parse_bobot_tkp(bobot_str: str, kunci_v: str, row_obj):
+                s_a = int(row_obj.get("skor_a", 0) or 0)
+                s_b = int(row_obj.get("skor_b", 0) or 0)
+                s_c = int(row_obj.get("skor_c", 0) or 0)
+                s_d = int(row_obj.get("skor_d", 0) or 0)
+                s_e = int(row_obj.get("skor_e", 0) or 0)
+                raw = str(bobot_str or "").strip()
+                if ":" in raw:
+                    # Format TKP: A:2,B:5,C:3,D:1,E:2
+                    for part in raw.split(","):
+                        m = re.match(r"([A-Ea-e])\s*:\s*(\d+)", part.strip())
+                        if m:
+                            huruf, nilai = m.group(1).upper(), int(m.group(2))
+                            if huruf == "A": s_a = nilai
+                            elif huruf == "B": s_b = nilai
+                            elif huruf == "C": s_c = nilai
+                            elif huruf == "D": s_d = nilai
+                            elif huruf == "E": s_e = nilai
+                elif raw.isdigit():
+                    b_int = int(raw)
+                    if kunci_v == "A": s_a = b_int
+                    elif kunci_v == "B": s_b = b_int
+                    elif kunci_v == "C": s_c = b_int
+                    elif kunci_v == "D": s_d = b_int
+                    elif kunci_v == "E": s_e = b_int
+                return s_a, s_b, s_c, s_d, s_e
+
             conn = get_db_connection()
             for _, row in df_imp.iterrows():
                 kunci_val = str(row.get("kunci", row.get("kunci_jawaban", "A"))).upper().strip()
                 bobot_raw = str(row.get("bobot_nilai", "")).strip()
-                skor_a = int(row.get("skor_a", 0) or 0)
-                skor_b = int(row.get("skor_b", 0) or 0)
-                skor_c = int(row.get("skor_c", 0) or 0)
-                skor_d = int(row.get("skor_d", 0) or 0)
-                skor_e = int(row.get("skor_e", 0) or 0)
-                if bobot_raw.isdigit():
-                    b_int = int(bobot_raw)
-                    if kunci_val == "A": skor_a = b_int
-                    elif kunci_val == "B": skor_b = b_int
-                    elif kunci_val == "C": skor_c = b_int
-                    elif kunci_val == "D": skor_d = b_int
-                    elif kunci_val == "E": skor_e = b_int
+                skor_a, skor_b, skor_c, skor_d, skor_e = _parse_bobot_tkp(bobot_raw, kunci_val, row)
 
                 conn.execute(
                     """
@@ -186,22 +222,22 @@ def render_admin_panel() -> None:
                         str(row.get("kategori", "TWK")).upper(),
                         str(row.get("tingkat_kesulitan", "Basic / Standard")),
                         str(row.get("pertanyaan", "")),
-                        str(row.get("upload_gambar_pertanyaan", row.get("gambar_pertanyaan", "")) or ""),
+                        _resolve_img_ref(row.get("upload_gambar_pertanyaan", row.get("gambar_pertanyaan", ""))),
                         str(row.get("opsi_a", "")), str(row.get("opsi_b", "")), str(row.get("opsi_c", "")),
                         str(row.get("opsi_d", "")), str(row.get("opsi_e", "")),
-                        str(row.get("gambar_opsi_a", row.get("gambar_a", "")) or ""),
-                        str(row.get("gambar_opsi_b", row.get("gambar_b", "")) or ""),
-                        str(row.get("gambar_opsi_c", row.get("gambar_c", "")) or ""),
-                        str(row.get("gambar_opsi_d", row.get("gambar_d", "")) or ""),
-                        str(row.get("gambar_opsi_e", row.get("gambar_e", "")) or ""),
+                        _resolve_img_ref(row.get("gambar_opsi_a", row.get("gambar_a", ""))),
+                        _resolve_img_ref(row.get("gambar_opsi_b", row.get("gambar_b", ""))),
+                        _resolve_img_ref(row.get("gambar_opsi_c", row.get("gambar_c", ""))),
+                        _resolve_img_ref(row.get("gambar_opsi_d", row.get("gambar_d", ""))),
+                        _resolve_img_ref(row.get("gambar_opsi_e", row.get("gambar_e", ""))),
                         kunci_val,
                         skor_a, skor_b, skor_c, skor_d, skor_e,
                         str(row.get("penjelasan", row.get("pembahasan", "")) or ""),
-                        str(row.get("gambar_opsi_penjelasan", row.get("gambar_pembahasan", "")) or ""),
+                        _resolve_img_ref(row.get("gambar_opsi_penjelasan", row.get("gambar_pembahasan", ""))),
                     ),
                 )
             commit_and_close(conn)
-            st.success(f"Berhasil mengimpor {len(df_imp)} soal!")
+            st.success(f"Berhasil mengimpor {len(df_imp)} soal beserta gambar BLOB!")
             st.rerun()
 
         conn = get_db_connection()
